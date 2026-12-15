@@ -11,6 +11,7 @@
 #        docker compose -f docker-compose.yml -f docker-compose.ferrumfix.yml logs ferrumfix
 #   2. In FerrumNix unter Einstellungen, Plugins auf "Plugin hinzufügen" klicken, als Adresse
 #      http://ferrumfix:8080 eingeben, die Rechte prüfen und den Code eingeben.
+#   In FerrumNix heißt das Plugin "Downloads".
 #   3. Für Real-Debrid den API-Token unter Einzelheiten, Zugänge eintragen.
 #
 # Der Ordner der Downloads ist eine Freigabe oder ein Ordner auf dem Host. Ist derselbe Ordner in

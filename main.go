@@ -43,7 +43,9 @@ func manifest() ferrumnix.Manifest {
 		API:       1,
 		ID:        "ferrumfix",
 		Version:   version,
-		Name:      ferrumnix.Text{"en": "FerrumFix"},
+		// In FerrumNix heißt das Plugin nach dem, was es tut; FerrumFix ist nur der Name von
+		// Repository und Image (Patrick, 2026-12-15).
+		Name:      ferrumnix.Text{"en": "Downloads"},
 		Icon:      "download",
 		AdminOnly: true,
 		Networks:  "home",

@@ -22,7 +22,7 @@ const T = {
     extractDefault: 'Extract archives after downloading', deleteArchives: 'Delete the archives after extracting',
     passwords: 'Passwords for archives', passwordsHint: 'One per line. They are tried one after the other when an archive asks for a password.',
     save: 'Save', saved: 'Saved',
-    rd: 'Real-Debrid', rdNone: 'No API token set. Links of supported hosters are loaded directly then, which usually does not work.', rdWhere: 'Set the token in FerrumNix under Settings, Plugins, FerrumFix, Details, Credentials. You find it in your Real-Debrid account under "API token".',
+    rd: 'Real-Debrid', rdNone: 'No API token set. Links of supported hosters are loaded directly then, which usually does not work.', rdWhere: 'Set the token in FerrumNix under Settings, Plugins, Downloads, Details, Credentials. You find it in your Real-Debrid account under "API token".',
     rdUser: 'Signed in as {user} ({type}), valid until {until}', rdErr: 'The token does not work: {err}',
     folderOut: 'Folder: {folder}',
     err: {
@@ -51,7 +51,7 @@ const T = {
     extractDefault: 'Archive nach dem Download entpacken', deleteArchives: 'Archive nach dem Entpacken löschen',
     passwords: 'Kennwörter für Archive', passwordsHint: 'Eines je Zeile. Sie werden nacheinander probiert, wenn ein Archiv ein Kennwort verlangt.',
     save: 'Speichern', saved: 'Gespeichert',
-    rd: 'Real-Debrid', rdNone: 'Kein API-Token hinterlegt. Links unterstützter Hoster werden dann direkt geladen, was meist nicht klappt.', rdWhere: 'Den Token trägst du in FerrumNix unter Einstellungen, Plugins, FerrumFix, Einzelheiten, Zugänge ein. Du findest ihn in deinem Real-Debrid-Konto unter "API token".',
+    rd: 'Real-Debrid', rdNone: 'Kein API-Token hinterlegt. Links unterstützter Hoster werden dann direkt geladen, was meist nicht klappt.', rdWhere: 'Den Token trägst du in FerrumNix unter Einstellungen, Plugins, Downloads, Einzelheiten, Zugänge ein. Du findest ihn in deinem Real-Debrid-Konto unter "API token".',
     rdUser: 'Angemeldet als {user} ({type}), gültig bis {until}', rdErr: 'Der Token funktioniert nicht: {err}',
     folderOut: 'Ordner: {folder}',
     err: {
