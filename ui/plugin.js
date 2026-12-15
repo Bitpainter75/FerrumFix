@@ -15,7 +15,11 @@ const T = {
     password: 'Password', passwordHint: 'For the links (if the hoster asks) and tried first when extracting', extract: 'Extract archives afterwards', start: 'Start download',
     pause: 'Pause', resume: 'Resume', retry: 'Try again', remove: 'Remove', extractNow: 'Extract', details: 'Files', hide: 'Hide files',
     removeAsk: 'Remove the package {name}?', removeKeep: 'Remove, keep the files', removeDelete: 'Remove and delete the downloaded files', removeHint: 'Extracted files always stay.',
-    st: { queued: 'waiting', resolving: 'starting', downloading: 'loading', paused: 'paused', done: 'done', failed: 'failed' },
+    st: { queued: 'waiting', resolving: 'starting', downloading: 'loading', paused: 'paused', done: 'done', failed: 'failed', solve: 'waits to be solved' },
+    solveOpen: 'Solve in the browser', solvePaste: 'Add links', solveApply: 'Use these links', solveCancel: 'Cancel', solveHint: 'Protected link: open it in the browser, solve the captcha, then use the bookmarklet or paste the links shown there.', solveCount: '{n} waiting to be solved',
+    solveTitle: 'Links from a protected page', solveFrom: 'Page: {from}', solveFor: 'Use for', solveNew: 'A new package', solveNone: 'No links found on the page.', solveBad: 'The data from the bookmarklet could not be read.', solveSel: '{n} of {total} selected', solveLikely: 'Links of hosters are selected; others stay unselected.',
+    bm: 'Protected links', bmHint: 'Pages like keeplinks.org or filecrypt.cc hide the hoster links behind a captcha. Solve it on that page, then click this bookmarklet: it collects the links of the page and brings them here. Drag it into the bookmarks bar of your browser:', bmLink: 'To Downloads', bmManual: 'Without the bookmarklet: copy the links of the solved page and paste them at the waiting link under Active downloads.',
+    http403: 'access denied (403)', noService: 'no configured service knows this hoster',
     ex: { waiting: 'waiting to extract', running: 'extracting ...', done: 'extracted', failed: 'extracting failed', password: 'no password fits' },
     via: 'via {name}', viaDirect: 'direct',
     parallel: 'Downloads at the same time', speedLimit: 'Speed limit in KB/s (0: none)', retries: 'Retries after an error',
@@ -46,7 +50,11 @@ const T = {
     password: 'Kennwort', passwordHint: 'Für die Links (falls der Hoster fragt) und beim Entpacken zuerst probiert', extract: 'Archive danach entpacken', start: 'Download starten',
     pause: 'Anhalten', resume: 'Fortsetzen', retry: 'Erneut versuchen', remove: 'Entfernen', extractNow: 'Entpacken', details: 'Dateien', hide: 'Dateien ausblenden',
     removeAsk: 'Paket {name} entfernen?', removeKeep: 'Entfernen, Dateien behalten', removeDelete: 'Entfernen und geladene Dateien löschen', removeHint: 'Entpacktes bleibt immer.',
-    st: { queued: 'wartet', resolving: 'startet', downloading: 'lädt', paused: 'angehalten', done: 'fertig', failed: 'fehlgeschlagen' },
+    st: { queued: 'wartet', resolving: 'startet', downloading: 'lädt', paused: 'angehalten', done: 'fertig', failed: 'fehlgeschlagen', solve: 'wartet auf Lösung' },
+    solveOpen: 'Im Browser lösen', solvePaste: 'Links einfügen', solveApply: 'Diese Links übernehmen', solveCancel: 'Abbrechen', solveHint: 'Geschützter Link: im Browser öffnen, das Captcha lösen, dann das Bookmarklet klicken oder die dort gezeigten Links einfügen.', solveCount: '{n} wartet auf Lösung',
+    solveTitle: 'Links von einer geschützten Seite', solveFrom: 'Seite: {from}', solveFor: 'Verwenden für', solveNew: 'Ein neues Paket', solveNone: 'Auf der Seite wurden keine Links gefunden.', solveBad: 'Die Angaben des Bookmarklets ließen sich nicht lesen.', solveSel: '{n} von {total} ausgewählt', solveLikely: 'Links zu Hostern sind ausgewählt, andere nicht.',
+    bm: 'Geschützte Links', bmHint: 'Seiten wie keeplinks.org oder filecrypt.cc verstecken die Links zu Hostern hinter einem Captcha. Löse es auf der Seite und klicke dann dieses Bookmarklet: Es sammelt die Links der Seite ein und bringt sie hierher. Zieh es in die Lesezeichenleiste deines Browsers:', bmLink: 'An Downloads', bmManual: 'Ohne Bookmarklet: die Links der gelösten Seite kopieren und beim wartenden Link unter Laufende Downloads einfügen.',
+    http403: 'Zugriff verweigert (403)', noService: 'kein eingerichteter Dienst kennt diesen Hoster',
     ex: { waiting: 'wartet aufs Entpacken', running: 'wird entpackt ...', done: 'entpackt', failed: 'Entpacken fehlgeschlagen', password: 'kein Kennwort passt' },
     via: 'über {name}', viaDirect: 'direkt',
     parallel: 'Downloads gleichzeitig', speedLimit: 'Geschwindigkeitsgrenze in KB/s (0: keine)', retries: 'Neue Versuche nach einem Fehler',
@@ -81,6 +89,18 @@ const SERVICES = {
   debridlink: { name: 'Debrid-Link', help: 'debrid-link.com/webapp/apikey' },
 }
 
+// social: Links zu sozialen Netzwerken und Suchmaschinen, die auf geschützten Seiten stehen, aber
+// nie die gesuchten Dateien sind.
+const SOCIAL = ['facebook.com', 'twitter.com', 'x.com', 't.me', 'telegram.me', 'reddit.com', 'google.com', 'youtube.com', 'instagram.com', 'pinterest.com', 'whatsapp.com', 'linkedin.com', 'tiktok.com', 'discord.gg', 'discord.com']
+const social = (u) => {
+  try {
+    const h = new URL(u).hostname.replace(/^www\./, '')
+    return SOCIAL.some((d) => h === d || h.endsWith('.' + d))
+  } catch {
+    return false
+  }
+}
+
 // finished: alle Dateien geladen und nichts mehr zu entpacken (wie isFinished im Server).
 const finished = (p) => p.links.length > 0 && p.links.every((l) => l.state === 'done') && !['waiting', 'running', 'failed', 'password'].includes(p.extractState || '')
 
@@ -113,10 +133,15 @@ class FerrumFixDownloads extends HTMLElement {
     this.state = null
     this.error = ''
     this.open = new Set() // aufgeklappte Pakete
+    this.closed = new Set() // von Hand zugeklappte Pakete mit wartenden Links
     this.form = null // Eingaben auf "add" bzw. "settings"
     this.services = null // Dienste mit Stand der Konten
     this.editSvc = '' // Dienst, dessen Zugang gerade bearbeitet wird
     this.svcError = ''
+    this.solving = '' // Link, bei dem das Einfügefeld offen ist
+    this.solveText = ''
+    this.solveData = null // Angaben des Bookmarklets auf der Seite solve
+    this.pendingAdd = '' // Text für die Seite add
     this.timer = null
     this.notice = ''
   }
@@ -138,6 +163,7 @@ class FerrumFixDownloads extends HTMLElement {
     const m = /^([a-z0-9]+)_([a-z_]+)$/.exec(code)
     if (m && SERVICES[m[1]] && this.tr.svcKind[m[2]] !== undefined) return SERVICES[m[1]].name + ': ' + this.t('svcKind.' + m[2])
     if (code === 'core_unreachable') return this.t('core_unreachable')
+    if (code === 'http_403') return this.t('http403')
     return this.tr.err[code] || T.en.err[code] || (typeof err === 'string' ? err : this.ferrumnix?.errorText?.(err) || String(err?.message || err))
   }
 
@@ -179,8 +205,13 @@ class FerrumFixDownloads extends HTMLElement {
       this.form = { ...s, passwords: (s.passwords || []).join('\n') }
     }
     if (this._path === 'hosters' && !this.services) this.loadServices()
-    if (this._path === 'add' && !this.form) this.form = { text: '', name: '', folder: '', password: '', extract: this.state?.settings?.extract ?? true }
+    if (this._path === 'add' && !this.form) {
+      this.form = { text: this.pendingAdd, name: '', folder: '', password: '', extract: this.state?.settings?.extract ?? true }
+      this.pendingAdd = ''
+    }
+    if (this._path === 'solve' && !this.solveData) this.readSolve()
     // Beim Ausfüllen nicht neu zeichnen, sonst ginge die Eingabe verloren.
+    if (quiet && this.solving) return
     if (!quiet || this._path === '' || this._path === 'done') this.render()
   }
 
@@ -199,6 +230,7 @@ class FerrumFixDownloads extends HTMLElement {
     if (this._path === 'add') return this.renderAdd()
     if (this._path === 'settings') return this.renderSettings()
     if (this._path === 'hosters') return this.renderHosters()
+    if (this._path === 'solve') return this.renderSolve()
     return this.renderList(this._path === 'done')
   }
 
@@ -208,7 +240,7 @@ class FerrumFixDownloads extends HTMLElement {
   }
 
   pkgStats(p) {
-    let size = 0, done = 0, speed = 0, failed = 0, active = 0, finished = 0, paused = 0
+    let size = 0, done = 0, speed = 0, failed = 0, active = 0, finished = 0, paused = 0, solve = 0
     for (const l of p.links) {
       size += l.size || 0
       done += l.state === 'done' ? l.size || l.done : l.done
@@ -217,8 +249,9 @@ class FerrumFixDownloads extends HTMLElement {
       if (l.state === 'downloading' || l.state === 'resolving') active++
       if (l.state === 'done') finished++
       if (l.state === 'paused') paused++
+      if (l.state === 'solve') solve++
     }
-    return { size, done, speed, failed, active, finished, paused, count: p.links.length }
+    return { size, done, speed, failed, active, finished, paused, solve, count: p.links.length }
   }
 
   renderList(done) {
@@ -259,6 +292,7 @@ class FerrumFixDownloads extends HTMLElement {
     if (x.active) state += ' · ' + this.t('st.downloading') + (x.speed ? ' ' + bytes(x.speed) + '/s' : '')
     if (x.failed) state += ' · ' + x.failed + ' ' + this.t('st.failed')
     if (x.paused) state += ' · ' + this.t('st.paused')
+    if (x.solve) state += ' · ' + this.t('solveCount', { n: x.solve })
     if (done && p.finished && !p.finished.startsWith('0001')) state += ' · ' + this.t('finishedAt', { date: new Date(p.finished).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) })
     if (p.extractState) state += ' · ' + this.t('ex.' + p.extractState) + (p.extractError && p.extractState === 'failed' ? ' (' + this.errText(p.extractError) + ')' : '')
     const busy = p.links.some((l) => ['queued', 'resolving', 'downloading'].includes(l.state))
@@ -267,7 +301,8 @@ class FerrumFixDownloads extends HTMLElement {
     const canResume = p.links.some((l) => l.state === 'paused')
     const canRetry = x.failed > 0 || p.extractState === 'failed' || p.extractState === 'password'
     const canExtract = !p.extract && x.finished === x.count && x.count > 0
-    const open = this.open.has(p.id)
+    // Wartet ein Link auf Lösung, steht das Paket offen, damit "Im Browser lösen" gleich zu sehen ist.
+    const open = this.open.has(p.id) || (x.solve > 0 && !this.closed.has(p.id))
     const links = open ? `<div class="ffx-links">${p.links.map((l) => this.renderLink(l)).join('')}</div>` : ''
     return `<div class="card ffx-pkg">
       <div class="ffx-head"><span class="ffx-dot ${lvl}"></span><strong class="ffx-name">${esc(p.name)}</strong><span class="dim ffx-small">${esc(this.t('folderOut', { folder: p.folder }))}</span></div>
@@ -291,16 +326,126 @@ class FerrumFixDownloads extends HTMLElement {
     if (l.state === 'downloading' && l.speed) bits.push(bytes(l.speed) + '/s')
     if (l.size) bits.push(bytes(l.state === 'done' ? l.size : l.done) + ' / ' + bytes(l.size))
     if (l.via) bits.push(l.via === 'direct' ? this.t('viaDirect') : this.t('via', { name: SERVICES[l.via]?.name || l.via }))
-    if (l.error) bits.push(this.errText(l.error))
+    if (l.error && l.state !== 'solve') {
+      let e = this.errText(l.error)
+      // Direkt geladen, obwohl Konten eingerichtet sind: dann kannte keiner den Hoster.
+      if (l.via === 'direct' && /^http_4/.test(l.error) && this.state?.hasServices) e += ' · ' + this.t('noService')
+      bits.push(e)
+    }
     const lvl = l.state === 'failed' ? 'error' : l.state === 'done' ? 'ok' : ''
+    const solving = l.state === 'solve' && this.solving === l.id
     return `<div class="ffx-link">
       <div class="ffx-lname" title="${esc(l.url)}">${esc(l.file || l.name || l.url)}</div>
       <div class="ffx-row"><span class="ffx-bar"><span class="${lvl}" style="width:${pct}%"></span></span><span class="ffx-small dim">${esc(bits.join(' · '))}</span></div>
       <div class="ffx-lact">
+        ${l.state === 'solve' ? `<a class="plain ffx-a" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(this.t('solveOpen'))}</a>${solving ? '' : `<button class="plain" data-link="${esc(l.id)}" data-act="paste">${esc(this.t('solvePaste'))}</button>`}` : ''}
         ${l.state === 'failed' || l.state === 'paused' ? `<button class="plain" data-link="${esc(l.id)}" data-act="retry">${esc(this.t('retry'))}</button>` : ''}
         <button class="plain" data-link="${esc(l.id)}" data-act="remove">${esc(this.t('remove'))}</button>
       </div>
+      ${l.state === 'solve' ? `<div class="ffx-small dim ffx-solvehint">${esc(this.t('solveHint'))}</div>` : ''}
+      ${solving ? `<form class="ffx-solve" data-solve="${esc(l.id)}">
+        <textarea name="text" rows="4" class="ffx-mono" placeholder="https://...">${esc(this.solveText)}</textarea>
+        <div class="ffx-actions"><button class="accent" type="submit">${esc(this.t('solveApply'))}</button><button type="button" data-solvecancel>${esc(this.t('solveCancel'))}</button></div>
+      </form>` : ''}
     </div>`
+  }
+
+  // readSolve liest die Angaben des Bookmarklets aus dem Fragment der Adresse (geht nie an einen
+  // Server) und nimmt sie danach aus der Adresse.
+  async readSolve() {
+    let d = null
+    try {
+      d = JSON.parse(decodeURIComponent(location.hash.slice(1)))
+    } catch {}
+    if (location.hash) history.replaceState(history.state, '', location.pathname + location.search)
+    if (!d || typeof d.from !== 'string' || !Array.isArray(d.links)) {
+      this.solveData = { bad: true, links: [] }
+      return this.render()
+    }
+    const links = [...new Set(d.links.filter((x) => typeof x === 'string' && /^https?:\/\//i.test(x) && x.length <= 4096))].slice(0, 1000)
+    this.solveData = { from: d.from.slice(0, 4096), links, svc: [], sel: new Set() }
+    try {
+      const r = await this.ferrumnix.post('/hosts/check', { links })
+      this.solveData.svc = r.services || []
+    } catch {}
+    // Vorauswahl: Links, die ein eingerichteter Dienst lädt; kennt keiner einen, alle außer Linkschutz.
+    const svc = this.solveData.svc
+    const known = links.filter((_, i) => svc[i] && svc[i] !== 'protector')
+    links.forEach((x, i) => {
+      if (known.length ? svc[i] && svc[i] !== 'protector' : svc[i] !== 'protector' && !social(x)) this.solveData.sel.add(x)
+    })
+    this.render()
+  }
+
+  renderSolve() {
+    const d = this.solveData
+    if (!d || !this.state) {
+      this.innerHTML = `${this.head('')}<p class="dim">${esc(this.t('loading'))}</p>`
+      return
+    }
+    if (d.bad || !d.links.length) {
+      this.innerHTML = `${this.head('')}<div class="card ffx-form"><p>${esc(this.t(d.bad ? 'solveBad' : 'solveNone'))}</p></div>`
+      return
+    }
+    const waiting = []
+    for (const p of this.state.packages) for (const l of p.links) if (l.state === 'solve') waiting.push({ p, l })
+    const norm = (u) => {
+      try {
+        const x = new URL(u)
+        return x.hostname.replace(/^www\./, '') + x.pathname.replace(/\/+$/, '')
+      } catch {
+        return u
+      }
+    }
+    if (d.target === undefined) d.target = (waiting.find((w) => norm(w.l.url) === norm(d.from)) || (waiting.length === 1 ? waiting[0] : null))?.l.id || ''
+    const opts = waiting.map((w) => `<option value="${esc(w.l.id)}" ${d.target === w.l.id ? 'selected' : ''}>${esc(w.p.name + ': ' + w.l.url)}</option>`).join('')
+    const rows = d.links.map((x, i) => {
+      const s = d.svc[i]
+      const tag = s === 'protector' ? '' : s ? SERVICES[s]?.name || s : this.t('viaDirect')
+      return `<label class="ffx-check ffx-pick"><input type="checkbox" data-pick="${i}" ${d.sel.has(x) ? 'checked' : ''}> <span class="ffx-mono ffx-url">${esc(x)}</span>${tag ? `<span class="dim ffx-small">${esc(tag)}</span>` : ''}</label>`
+    }).join('')
+    this.innerHTML = `${this.head('')}<div class="card ffx-form">
+      <h3>${esc(this.t('solveTitle'))}</h3>
+      <p class="dim ffx-small ffx-url">${esc(this.t('solveFrom', { from: d.from }))}</p>
+      <label>${esc(this.t('solveFor'))}<select data-target><option value="">${esc(this.t('solveNew'))}</option>${opts}</select></label>
+      <p class="dim ffx-small">${esc(this.t('solveSel', { n: d.sel.size, total: d.links.length }))}. ${esc(this.t('solveLikely'))}</p>
+      <div class="ffx-picks">${rows}</div>
+      <div class="ffx-actions"><button class="accent" data-solveuse ${d.sel.size ? '' : 'disabled'}>${esc(this.t('solveApply'))}</button></div>
+    </div>`
+    this.querySelector('[data-target]').addEventListener('change', (e) => (d.target = e.target.value))
+    this.querySelectorAll('[data-pick]').forEach((c) => c.addEventListener('change', () => {
+      const x = d.links[Number(c.dataset.pick)]
+      if (c.checked) d.sel.add(x)
+      else d.sel.delete(x)
+      this.render()
+    }))
+    this.querySelector('[data-solveuse]').addEventListener('click', async () => {
+      const text = d.links.filter((x) => d.sel.has(x)).join('\n')
+      if (!d.target) {
+        this.pendingAdd = text
+        this.solveData = null
+        return this.ferrumnix.navigate('add')
+      }
+      try {
+        await this.ferrumnix.post('/links/' + encodeURIComponent(d.target) + '/solve', { text })
+        this.solveData = null
+        this.ferrumnix.navigate('')
+      } catch (err) {
+        this.error = this.errText(err)
+        this.render()
+      }
+    })
+  }
+
+  // bookmarklet sammelt auf einer gelösten Seite die Links zu anderen Rechnern und öffnet damit die
+  // Seite solve dieser Installation; die Links stehen im Fragment und gehen nie an einen Server.
+  bookmarklet() {
+    const target = location.origin + '/x/ferrumfix/solve#'
+    return 'javascript:(()=>{const h=location.hostname,s=new Set(),add=x=>{try{const u=new URL(x,location.href);if(/^https?:$/.test(u.protocol)&&u.hostname!==h)s.add(u.href)}catch(e){}};' +
+      "document.querySelectorAll('a[href]').forEach(a=>add(a.href));const t=[document.body?document.body.innerText:''];" +
+      "document.querySelectorAll('textarea,input').forEach(e=>t.push(e.value||''));" +
+      "(t.join(' ').match(/https?:\\/\\/[^\\s<>\"']+/g)||[]).forEach(add);" +
+      'window.open(' + JSON.stringify(target) + '+encodeURIComponent(JSON.stringify({from:location.href,links:[...s].slice(0,1000)})),"_blank")})()'
   }
 
   renderAdd() {
@@ -339,7 +484,11 @@ class FerrumFixDownloads extends HTMLElement {
   }
 
   renderHosters() {
-    this.innerHTML = `${this.head('')}${this.renderServices()}`
+    this.innerHTML = `${this.head('')}${this.renderServices()}<div class="card ffx-form"><h3>${esc(this.t('bm'))}</h3>
+      <p class="dim ffx-small">${esc(this.t('bmHint'))}</p>
+      <p><a class="ffx-bm" href="${esc(this.bookmarklet())}" draggable="true" title="${esc(this.t('bmLink'))}">${esc(this.t('bmLink'))}</a></p>
+      <p class="dim ffx-small">${esc(this.t('bmManual'))}</p></div>`
+    this.querySelector('.ffx-bm')?.addEventListener('click', (e) => e.preventDefault())
     this.bind()
     this.bindServices()
   }
@@ -463,6 +612,25 @@ class FerrumFixDownloads extends HTMLElement {
     this.querySelectorAll('[data-pkg]').forEach((b) => b.addEventListener('click', () => this.packageAction(b.dataset.pkg, b.dataset.act)))
     this.querySelectorAll('[data-link]').forEach((b) => b.addEventListener('click', () => this.linkAction(b.dataset.link, b.dataset.act)))
     this.querySelector('[data-act="toggleAll"]')?.addEventListener('click', () => this.toggleAll())
+    const sf = this.querySelector('form[data-solve]')
+    if (sf) {
+      sf.querySelector('textarea').addEventListener('input', (e) => (this.solveText = e.target.value))
+      sf.querySelector('[data-solvecancel]').addEventListener('click', () => {
+        this.solving = this.solveText = ''
+        this.render()
+      })
+      sf.addEventListener('submit', async (e) => {
+        e.preventDefault()
+        try {
+          await this.ferrumnix.post('/links/' + encodeURIComponent(sf.dataset.solve) + '/solve', { text: this.solveText })
+          this.solving = this.solveText = ''
+          this.error = ''
+        } catch (err) {
+          this.error = this.errText(err)
+        }
+        this.load()
+      })
+    }
     const form = this.querySelector('form[data-form]')
     if (!form) return
     form.addEventListener('input', () => {
@@ -523,8 +691,15 @@ class FerrumFixDownloads extends HTMLElement {
 
   async packageAction(id, act) {
     if (act === 'details') {
-      if (this.open.has(id)) this.open.delete(id)
-      else this.open.add(id)
+      const p = this.state.packages.find((x) => x.id === id)
+      const shown = this.open.has(id) || (p && p.links.some((l) => l.state === 'solve') && !this.closed.has(id))
+      if (shown) {
+        this.open.delete(id)
+        this.closed.add(id)
+      } else {
+        this.open.add(id)
+        this.closed.delete(id)
+      }
       return this.render()
     }
     let body
@@ -547,6 +722,14 @@ class FerrumFixDownloads extends HTMLElement {
   }
 
   async linkAction(id, act) {
+    if (act === 'paste') {
+      this.solving = id
+      this.solveText = ''
+      this.render()
+      const f = this.querySelector('form[data-solve]')
+      f?.querySelector('textarea')?.focus()
+      return
+    }
     try {
       await this.ferrumnix.post(`/links/${encodeURIComponent(id)}/${act}`)
       this.error = ''
@@ -595,6 +778,13 @@ class FerrumFixDownloads extends HTMLElement {
       ferrumfix-downloads .ffx-warn { color: var(--warn, #d29922); margin: 0 0 10px; }
       ferrumfix-downloads .ffx-err { color: var(--danger, #e5484d); }
       ferrumfix-downloads .ffx-dot.off { background: var(--border); }
+      ferrumfix-downloads a.ffx-a { text-decoration: none; display: inline-block; }
+      ferrumfix-downloads .ffx-solvehint { grid-column: 1 / -1; }
+      ferrumfix-downloads .ffx-solve { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
+      ferrumfix-downloads .ffx-picks { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow: auto; }
+      ferrumfix-downloads .ffx-pick { gap: 8px; }
+      ferrumfix-downloads .ffx-url { overflow-wrap: anywhere; }
+      ferrumfix-downloads a.ffx-bm { display: inline-block; padding: 8px 14px; border-radius: 999px; background: var(--accent); color: var(--accent-text, #fff); text-decoration: none; font-weight: 600; cursor: grab; }
       ferrumfix-downloads .ffx-svcs { display: flex; flex-direction: column; }
       ferrumfix-downloads .ffx-svc { border-top: 1px solid var(--border); padding: 10px 0; display: flex; flex-direction: column; gap: 10px; }
       ferrumfix-downloads .ffx-svc:first-child { border-top: none; }

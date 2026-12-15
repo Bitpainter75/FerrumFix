@@ -19,6 +19,9 @@ const (
 	stPaused      = "paused"
 	stDone        = "done"
 	stFailed      = "failed"
+	// stSolve: ein geschützter Link (Linkschutz-Dienst mit Captcha) wartet darauf, dass jemand ihn im
+	// Browser löst und die Links dahinter einträgt.
+	stSolve = "solve"
 )
 
 // Zustände des Entpackens eines Pakets.

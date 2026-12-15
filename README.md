@@ -4,6 +4,7 @@ A download manager for [FerrumNix](https://github.com/Bitpainter75/FerrumNix), r
 
 - **Packages of links:** paste any text that contains links, FerrumFix picks them out and loads them into a folder of their own.
 - **Hosters:** accounts at Real-Debrid, AllDebrid, Premiumize.me, TorBox, Debrid-Link, 1fichier and Rapidgator, entered on the page Hosters of the downloads. Links go to these services in an order you choose; if one fails, the next one tries. Other links are loaded directly.
+- **Protected links:** links of link protection services with a captcha (keeplinks.org, filecrypt.cc and others) wait until you solve them in your browser; a bookmarklet brings the links of the solved page back into the same package.
 - **Resume:** interrupted downloads continue where they stopped, also after a restart, if the server allows it. Failed downloads are retried.
 - **Extract:** ZIP, 7z and RAR archives, also split into parts and protected by a password, are extracted afterwards. A list of passwords is tried one after the other.
 - **Limits:** number of downloads at the same time and a speed limit.

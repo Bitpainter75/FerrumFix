@@ -257,6 +257,11 @@ func (e *engine) finish(t *task, id string, err error) {
 				l.State = stQueued // nach dem Neustart weiter
 			}
 		case stop == "remove":
+		case errorCode(err) == "protected_link":
+			l.State, l.Error = stSolve, "protected_link"
+			if pk, _ := e.q.findLink(id); pk != nil {
+				e.notify("link_solve", pk, nil)
+			}
 		default:
 			l.Tries++
 			l.Error = errorCode(err)

@@ -54,7 +54,9 @@ func (a *api) Handler() http.Handler {
 	mux.HandleFunc("POST /api/packages", a.add)
 	mux.HandleFunc("POST /api/packages/clear-done", a.clearDone)
 	mux.HandleFunc("POST /api/packages/{id}/{action}", a.packageAction)
+	mux.HandleFunc("POST /api/links/{id}/solve", a.solveLink)
 	mux.HandleFunc("POST /api/links/{id}/{action}", a.linkAction)
+	mux.HandleFunc("POST /api/hosts/check", a.checkHosts)
 	mux.HandleFunc("PUT /api/settings", a.saveSettings)
 	mux.HandleFunc("GET /api/services", a.services)
 	mux.HandleFunc("PUT /api/services/{id}", a.saveService)
@@ -67,16 +69,24 @@ type stateView struct {
 	Packages []Package `json:"packages"`
 	Settings Settings  `json:"settings"`
 	Speed    int64     `json:"speed"`
-	Active   int       `json:"active"`
-	Queued   int       `json:"queued"`
+	// HasServices: mindestens ein Zugang zu einem Hoster ist eingerichtet.
+	HasServices bool `json:"hasServices"`
+	Active      int  `json:"active"`
+	Queued      int  `json:"queued"`
 }
 
 func (a *api) state(w http.ResponseWriter, r *http.Request) {
 	pk, s := a.q.view()
-	if a.h != nil {
-		s.Services = a.h.order(s.Services)
-	}
 	v := stateView{Packages: pk, Settings: s}
+	if a.h != nil {
+		v.Settings.Services = a.h.order(s.Services)
+		for _, h := range a.h.list {
+			if c, err := h.cred(r.Context()); err == nil && !c.empty() {
+				v.HasServices = true
+				break
+			}
+		}
+	}
 	for _, p := range pk {
 		for _, l := range p.Links {
 			switch l.State {
@@ -300,6 +310,109 @@ func (a *api) clearDone(w http.ResponseWriter, r *http.Request) {
 		a.note(r, fmt.Sprintf("removed %d finished packages from the list", n))
 	}
 	ferrumnix.WriteJSON(w, http.StatusOK, map[string]int{"removed": n})
+}
+
+// solveLink ersetzt einen geschützten Link durch die Links, die die Seite des Linkschutz-Dienstes nach
+// dem Captcha zeigt; sie kommen an seine Stelle im selben Paket.
+func (a *api) solveLink(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Text string `json:"text"`
+	}
+	if !decode(w, r, 2<<20, &req) {
+		return
+	}
+	links := extractLinks(req.Text)
+	if len(links) == 0 {
+		writeError(w, http.StatusBadRequest, "no_links")
+		return
+	}
+	if len(links) > maxLinksPerAdd {
+		writeError(w, http.StatusBadRequest, "too_many_links")
+		return
+	}
+	id := r.PathValue("id")
+	status, code := 0, ""
+	a.q.change(func() {
+		p, l := a.q.findLink(id)
+		switch {
+		case l == nil:
+			status, code = http.StatusNotFound, "not_found"
+			return
+		case l.State != stSolve:
+			status, code = http.StatusConflict, "not_waiting"
+			return
+		case a.q.linkCount()-1+len(links) > maxLinks:
+			status, code = http.StatusConflict, "too_many_links"
+			return
+		}
+		var repl []*Link
+		for _, u := range links {
+			if u == l.URL {
+				continue // der geschützte Link selbst
+			}
+			repl = append(repl, &Link{ID: newID(), URL: u, Name: safeName(nameFromURL(u)), State: stQueued})
+		}
+		if len(repl) == 0 {
+			status, code = http.StatusBadRequest, "no_links"
+			return
+		}
+		for i, x := range p.Links {
+			if x == l {
+				p.Links = append(p.Links[:i], append(repl, p.Links[i+1:]...)...)
+				break
+			}
+		}
+		p.Notified = false
+		status = len(repl)
+	})
+	if code != "" {
+		writeError(w, status, code)
+		return
+	}
+	a.note(r, fmt.Sprintf("solved a protected link into %d links", status))
+	a.eng.wake()
+	ferrumnix.WriteJSON(w, http.StatusOK, map[string]int{"links": status})
+}
+
+// checkHosts sagt für Links, welcher eingerichtete Dienst sie laden würde ("" direkt, "protector" ein
+// Linkschutz-Dienst). Die Oberfläche wählt damit vor, welche Links einer Seite gemeint sind.
+func (a *api) checkHosts(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Links []string `json:"links"`
+	}
+	if !decode(w, r, 2<<20, &req) {
+		return
+	}
+	if len(req.Links) > maxLinksPerAdd {
+		writeError(w, http.StatusBadRequest, "too_many_links")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	_, s := a.q.view()
+	order := a.h.order(s.Services)
+	out := make([]string, len(req.Links))
+	known := map[string]string{}
+	for i, link := range req.Links {
+		host := hostOf(link)
+		if v, ok := known[host]; ok {
+			out[i] = v
+			continue
+		}
+		v := ""
+		if isProtector(host) {
+			v = "protector"
+		} else {
+			for _, id := range order {
+				if ok, _, _ := a.h.byID[id].supports(ctx, host); ok {
+					v = id
+					break
+				}
+			}
+		}
+		known[host], out[i] = v, v
+	}
+	ferrumnix.WriteJSON(w, http.StatusOK, map[string]any{"services": out})
 }
 
 func (a *api) linkAction(w http.ResponseWriter, r *http.Request) {

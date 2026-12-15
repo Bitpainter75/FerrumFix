@@ -452,3 +452,36 @@ func TestWebPageAndProtector(t *testing.T) {
 	env.add(srv.URL+"/info.html", map[string]any{"name": "Seite"})
 	env.waitNote("package_done:Seite")
 }
+
+// Ein geschützter Link wartet auf Lösung; die Links von der gelösten Seite ersetzen ihn im Paket.
+func TestSolveProtectedLink(t *testing.T) {
+	a := randomBytes(30 << 10)
+	srv := httptest.NewServer(&fileServer{files: map[string][]byte{"/teil1.bin": a}})
+	defer srv.Close()
+	env := newTestEnv(t, nil)
+	env.add("https://www.keeplinks.org/p16/5e62975389ea5", map[string]any{"name": "Geschützt"})
+	env.waitNote("link_solve:Geschützt")
+	pk, _ := env.q.view()
+	l := pk[0].Links[0]
+	if l.State != stSolve || l.Error != "protected_link" {
+		t.Fatalf("link %+v", l)
+	}
+	if rec := env.call("POST", "/api/links/"+l.ID+"/solve", map[string]string{"text": "nichts"}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("no links: %d", rec.Code)
+	}
+	rec := env.call("POST", "/api/links/"+l.ID+"/solve", map[string]string{"text": "Gefunden:\n" + srv.URL + "/teil1.bin\nhttps://www.keeplinks.org/p16/5e62975389ea5"})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"links":1`) {
+		t.Fatalf("solve: %d %s", rec.Code, rec.Body)
+	}
+	env.waitNote("package_done:Geschützt")
+	if got, err := os.ReadFile(filepath.Join(env.dir, "Geschützt", "teil1.bin")); err != nil || !bytes.Equal(got, a) {
+		t.Fatalf("file: %v", err)
+	}
+	if rec := env.call("POST", "/api/links/"+l.ID+"/solve", map[string]string{"text": srv.URL + "/x"}); rec.Code != http.StatusNotFound {
+		t.Fatalf("solved twice: %d", rec.Code)
+	}
+	rec = env.call("POST", "/api/hosts/check", map[string]any{"links": []string{"https://filecrypt.cc/Container/X", srv.URL + "/a"}})
+	if !strings.Contains(rec.Body.String(), `["protector",""]`) {
+		t.Fatalf("check: %s", rec.Body)
+	}
+}
