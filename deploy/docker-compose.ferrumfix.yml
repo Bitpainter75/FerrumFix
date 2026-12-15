@@ -1,4 +1,4 @@
-# Das Plugin FerrumFix neben FerrumNix: Downloads von Links, direkt oder über Real-Debrid, mit
+# Das Plugin FerrumFix neben FerrumNix: Downloads von Links, direkt oder über Hoster-Konten, mit
 # Fortsetzen und Entpacken. Diese Datei ergänzt die vorhandene Compose-Datei von FerrumNix, sie
 # ersetzt sie nicht.
 #
@@ -12,7 +12,7 @@
 #   2. In FerrumNix unter Einstellungen, Plugins auf "Plugin hinzufügen" klicken, als Adresse
 #      http://ferrumfix:8080 eingeben, die Rechte prüfen und den Code eingeben.
 #   In FerrumNix heißt das Plugin "Downloads".
-#   3. Für Real-Debrid den API-Token in Downloads, Einstellungen eintragen.
+#   3. Zugänge zu Hostern (Real-Debrid, AllDebrid, 1fichier usw.) in Downloads, Hoster eintragen.
 #
 # Der Ordner der Downloads ist eine Freigabe oder ein Ordner auf dem Host. Ist derselbe Ordner in
 # FerrumNix als Bereich eingebunden, erscheinen fertige Downloads dort von selbst.

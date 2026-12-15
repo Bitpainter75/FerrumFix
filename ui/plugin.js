@@ -8,7 +8,7 @@
 const T = {
   en: {
     add: 'Add links', settings: 'Settings', pauseAll: 'Pause all', resumeAll: 'Resume all', back: 'Downloads',
-    none: 'No downloads yet. Add links to start.', loading: 'Loading ...', paused: 'All downloads are paused.',
+    none: 'No downloads running. Add links to start.', noneDone: 'No finished downloads.', clearDone: 'Remove all from the list', clearDoneAsk: 'Remove all {n} finished downloads from the list? The files stay in their folders.', removeEntry: 'Remove from the list', finishedAt: 'finished {date}', loading: 'Loading ...', paused: 'All downloads are paused.',
     summary: '{active} loading, {queued} waiting', speed: '{speed}',
     linksLabel: 'Links', linksHint: 'Paste anything that contains links, one or many, for example from a mail or a web page.', found: '{n} links found',
     name: 'Name of the package', nameHint: 'Empty: taken from the first file', folder: 'Folder', folderHint: 'Subfolder in the download folder, empty: like the name',
@@ -17,20 +17,21 @@ const T = {
     removeAsk: 'Remove the package {name}?', removeKeep: 'Remove, keep the files', removeDelete: 'Remove and delete the downloaded files', removeHint: 'Extracted files always stay.',
     st: { queued: 'waiting', resolving: 'starting', downloading: 'loading', paused: 'paused', done: 'done', failed: 'failed' },
     ex: { waiting: 'waiting to extract', running: 'extracting ...', done: 'extracted', failed: 'extracting failed', password: 'no password fits' },
-    via: { realdebrid: 'via Real-Debrid', direct: 'direct' },
+    via: 'via {name}', viaDirect: 'direct',
     parallel: 'Downloads at the same time', speedLimit: 'Speed limit in KB/s (0: none)', retries: 'Retries after an error',
     extractDefault: 'Extract archives after downloading', deleteArchives: 'Delete the archives after extracting',
     passwords: 'Passwords for archives', passwordsHint: 'One per line. They are tried one after the other when an archive asks for a password.',
     save: 'Save', saved: 'Saved',
-    rd: 'Real-Debrid', rdNone: 'No API token yet. Without it, links of hosters are loaded directly, which usually does not work.', rdWhere: 'You find the token in your Real-Debrid account under "API token". It is checked with Real-Debrid and stored encrypted by FerrumNix; it is never shown again.',
-    rdToken: 'API token', rdSave: 'Check and save', rdRemove: 'Remove token', rdRemoveAsk: 'Remove the Real-Debrid token? Links of hosters are then loaded directly.', rdNew: 'Replace token',
-    rdUser: 'Signed in as {user} ({type}), valid until {until}', rdErr: 'The token does not work: {err}',
+    acc: 'Accounts at hosters', accHint: 'Links are handed to the services in this order. The first one that knows the hoster loads the file; if it fails, the next one tries. Links of other sites are loaded directly. Access data is checked with the service first, stored encrypted by FerrumNix and never shown again.',
+    svcNone: 'not set up', svcOk: 'Signed in as {user}', svcPremium: 'premium until {until}', svcPremiumOpen: 'premium', svcFree: 'no premium', svcErr: 'does not work: {err}',
+    svcSetup: 'Set up', svcChange: 'Change', svcCancel: 'Cancel', svcToken: 'API key', svcUser: 'User name', svcPassword: 'Password', svcSave: 'Check and save', svcRemove: 'Remove',
+    svcRemoveAsk: 'Remove the access to {name}? Its links are then handed to the next service or loaded directly.', svcUp: 'Earlier', svcDown: 'Later',
+    svcKind: { bad_token: 'access invalid', unsupported: 'hoster or link not supported', unavailable: 'not available right now', limit: 'traffic or limit reached', premium: 'premium account needed', password: 'password of the link wrong or missing', connect: 'no connection', answer: 'unexpected answer', failed: 'failed' },
+    core_unreachable: 'FerrumNix not reachable',
     folderOut: 'Folder: {folder}',
     err: {
       offline: 'file not found (offline)', connect: 'no connection', timeout: 'timeout', interrupted: 'connection lost', incomplete: 'incomplete', bad_range: 'server could not resume',
       blocked_address: 'address not allowed', bad_url: 'not a valid link', too_many_redirects: 'too many redirects', disk_full: 'disk full',
-      rd_bad_token: 'Real-Debrid: token invalid', rd_unavailable_file: 'Real-Debrid: file unavailable', rd_hoster_unsupported: 'Real-Debrid: hoster not supported', rd_hoster_unavailable: 'Real-Debrid: hoster unavailable right now',
-      rd_traffic_exhausted: 'Real-Debrid: traffic exhausted', rd_fair_usage_limit: 'Real-Debrid: fair usage limit', rd_connect: 'Real-Debrid: no connection', core_unreachable: 'FerrumNix not reachable',
       extract_unsafe: 'archive contains unsafe paths', extract_too_large: 'archive too large when extracted', zip_encrypted: 'encrypted ZIP not supported yet', extract_corrupt: 'archive damaged',
       extract_missing_part: 'a part of the archive is missing', no_links: 'No links found.', too_many_links: 'Too many links.', too_many_packages: 'Too many packages.', bad_settings: 'Invalid settings.',
       bad_password: 'Password too long.', too_many_passwords: 'Too many passwords.',
@@ -38,7 +39,7 @@ const T = {
   },
   de: {
     add: 'Links hinzufügen', settings: 'Einstellungen', pauseAll: 'Alle anhalten', resumeAll: 'Alle fortsetzen', back: 'Downloads',
-    none: 'Noch keine Downloads. Füge Links hinzu, um zu beginnen.', loading: 'Wird geladen ...', paused: 'Alle Downloads sind angehalten.',
+    none: 'Keine laufenden Downloads. Füge Links hinzu, um zu beginnen.', noneDone: 'Keine abgeschlossenen Downloads.', clearDone: 'Alle aus der Liste entfernen', clearDoneAsk: 'Alle {n} abgeschlossenen Downloads aus der Liste entfernen? Die Dateien bleiben in ihren Ordnern.', removeEntry: 'Aus der Liste entfernen', finishedAt: 'fertig {date}', loading: 'Wird geladen ...', paused: 'Alle Downloads sind angehalten.',
     summary: '{active} laden, {queued} warten', speed: '{speed}',
     linksLabel: 'Links', linksHint: 'Füge beliebigen Text mit Links ein, einen oder viele, etwa aus einer Mail oder von einer Webseite.', found: '{n} Links gefunden',
     name: 'Name des Pakets', nameHint: 'Leer: nach der ersten Datei', folder: 'Ordner', folderHint: 'Unterordner im Download-Ordner, leer: wie der Name',
@@ -47,26 +48,41 @@ const T = {
     removeAsk: 'Paket {name} entfernen?', removeKeep: 'Entfernen, Dateien behalten', removeDelete: 'Entfernen und geladene Dateien löschen', removeHint: 'Entpacktes bleibt immer.',
     st: { queued: 'wartet', resolving: 'startet', downloading: 'lädt', paused: 'angehalten', done: 'fertig', failed: 'fehlgeschlagen' },
     ex: { waiting: 'wartet aufs Entpacken', running: 'wird entpackt ...', done: 'entpackt', failed: 'Entpacken fehlgeschlagen', password: 'kein Kennwort passt' },
-    via: { realdebrid: 'über Real-Debrid', direct: 'direkt' },
+    via: 'über {name}', viaDirect: 'direkt',
     parallel: 'Downloads gleichzeitig', speedLimit: 'Geschwindigkeitsgrenze in KB/s (0: keine)', retries: 'Neue Versuche nach einem Fehler',
     extractDefault: 'Archive nach dem Download entpacken', deleteArchives: 'Archive nach dem Entpacken löschen',
     passwords: 'Kennwörter für Archive', passwordsHint: 'Eines je Zeile. Sie werden nacheinander probiert, wenn ein Archiv ein Kennwort verlangt.',
     save: 'Speichern', saved: 'Gespeichert',
-    rd: 'Real-Debrid', rdNone: 'Noch kein API-Token. Ohne ihn werden Links von Hostern direkt geladen, was meist nicht klappt.', rdWhere: 'Den Token findest du in deinem Real-Debrid-Konto unter "API token". Er wird bei Real-Debrid geprüft und von FerrumNix verschlüsselt gespeichert; angezeigt wird er nie wieder.',
-    rdToken: 'API-Token', rdSave: 'Prüfen und speichern', rdRemove: 'Token entfernen', rdRemoveAsk: 'Token von Real-Debrid entfernen? Links von Hostern werden dann direkt geladen.', rdNew: 'Token ersetzen',
-    rdUser: 'Angemeldet als {user} ({type}), gültig bis {until}', rdErr: 'Der Token funktioniert nicht: {err}',
+    acc: 'Zugänge zu Hostern', accHint: 'Links gehen in dieser Reihenfolge an die Dienste. Der erste, der den Hoster kennt, lädt die Datei; scheitert er, versucht es der nächste. Links anderer Seiten werden direkt geladen. Zugangsdaten werden zuerst beim Dienst geprüft, von FerrumNix verschlüsselt gespeichert und nie wieder angezeigt.',
+    svcNone: 'nicht eingerichtet', svcOk: 'Angemeldet als {user}', svcPremium: 'Premium bis {until}', svcPremiumOpen: 'Premium', svcFree: 'ohne Premium', svcErr: 'funktioniert nicht: {err}',
+    svcSetup: 'Einrichten', svcChange: 'Ändern', svcCancel: 'Abbrechen', svcToken: 'API-Schlüssel', svcUser: 'Benutzername', svcPassword: 'Kennwort', svcSave: 'Prüfen und speichern', svcRemove: 'Entfernen',
+    svcRemoveAsk: 'Zugang zu {name} entfernen? Seine Links gehen dann an den nächsten Dienst oder werden direkt geladen.', svcUp: 'Früher', svcDown: 'Später',
+    svcKind: { bad_token: 'Zugang ungültig', unsupported: 'Hoster oder Link nicht unterstützt', unavailable: 'gerade nicht verfügbar', limit: 'Volumen oder Grenze erreicht', premium: 'Premium-Konto nötig', password: 'Kennwort des Links falsch oder fehlt', connect: 'keine Verbindung', answer: 'unerwartete Antwort', failed: 'fehlgeschlagen' },
+    core_unreachable: 'FerrumNix nicht erreichbar',
     folderOut: 'Ordner: {folder}',
     err: {
       offline: 'Datei nicht gefunden (offline)', connect: 'keine Verbindung', timeout: 'Zeitüberschreitung', interrupted: 'Verbindung abgebrochen', incomplete: 'unvollständig', bad_range: 'Server kann nicht fortsetzen',
       blocked_address: 'Adresse nicht erlaubt', bad_url: 'kein gültiger Link', too_many_redirects: 'zu viele Weiterleitungen', disk_full: 'Platte voll',
-      rd_bad_token: 'Real-Debrid: Token ungültig', rd_unavailable_file: 'Real-Debrid: Datei nicht verfügbar', rd_hoster_unsupported: 'Real-Debrid: Hoster nicht unterstützt', rd_hoster_unavailable: 'Real-Debrid: Hoster gerade nicht erreichbar',
-      rd_traffic_exhausted: 'Real-Debrid: Volumen aufgebraucht', rd_fair_usage_limit: 'Real-Debrid: Grenze erreicht', rd_connect: 'Real-Debrid: keine Verbindung', core_unreachable: 'FerrumNix nicht erreichbar',
       extract_unsafe: 'Archiv enthält unsichere Pfade', extract_too_large: 'Archiv entpackt zu groß', zip_encrypted: 'verschlüsselte ZIP noch nicht unterstützt', extract_corrupt: 'Archiv beschädigt',
       extract_missing_part: 'ein Teil des Archivs fehlt', no_links: 'Keine Links gefunden.', too_many_links: 'Zu viele Links.', too_many_packages: 'Zu viele Pakete.', bad_settings: 'Ungültige Einstellungen.',
       bad_password: 'Kennwort zu lang.', too_many_passwords: 'Zu viele Kennwörter.',
     },
   },
 }
+
+// Namen und Hinweise der Dienste (wo man den Schlüssel findet); die Liste selbst liefert der Server.
+const SERVICES = {
+  onefichier: { name: '1fichier', help: '1fichier.com/console/params.pl' },
+  rapidgator: { name: 'Rapidgator', help: '' },
+  realdebrid: { name: 'Real-Debrid', help: 'real-debrid.com/apitoken' },
+  alldebrid: { name: 'AllDebrid', help: 'alldebrid.com/apikeys' },
+  premiumize: { name: 'Premiumize.me', help: 'premiumize.me/account' },
+  torbox: { name: 'TorBox', help: 'torbox.app/settings' },
+  debridlink: { name: 'Debrid-Link', help: 'debrid-link.com/webapp/apikey' },
+}
+
+// finished: alle Dateien geladen und nichts mehr zu entpacken (wie isFinished im Server).
+const finished = (p) => p.links.length > 0 && p.links.every((l) => l.state === 'done') && !['waiting', 'running', 'failed', 'password'].includes(p.extractState || '')
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const linkRe = /https?:\/\/[^\s<>"'`]+/g
@@ -98,11 +114,11 @@ class FerrumFixDownloads extends HTMLElement {
     this.error = ''
     this.open = new Set() // aufgeklappte Pakete
     this.form = null // Eingaben auf "add" bzw. "settings"
-    this.rd = null
+    this.services = null // Dienste mit Stand der Konten
+    this.editSvc = '' // Dienst, dessen Zugang gerade bearbeitet wird
+    this.svcError = ''
     this.timer = null
     this.notice = ''
-    this.rdNotice = ''
-    this.rdError = ''
   }
 
   get tr() {
@@ -119,6 +135,9 @@ class FerrumFixDownloads extends HTMLElement {
 
   errText(err) {
     const code = typeof err === 'string' ? err : err?.code || err?.data?.error || ''
+    const m = /^([a-z0-9]+)_([a-z_]+)$/.exec(code)
+    if (m && SERVICES[m[1]] && this.tr.svcKind[m[2]] !== undefined) return SERVICES[m[1]].name + ': ' + this.t('svcKind.' + m[2])
+    if (code === 'core_unreachable') return this.t('core_unreachable')
     return this.tr.err[code] || T.en.err[code] || (typeof err === 'string' ? err : this.ferrumnix?.errorText?.(err) || String(err?.message || err))
   }
 
@@ -128,7 +147,7 @@ class FerrumFixDownloads extends HTMLElement {
     this._path = next
     this.form = null
     this.error = ''
-    this.notice = this.rdNotice = this.rdError = ''
+    this.notice = this.svcError = this.editSvc = ''
     if (this.isConnected) this.load()
   }
 
@@ -139,7 +158,7 @@ class FerrumFixDownloads extends HTMLElement {
   connectedCallback() {
     this.load()
     this.timer = setInterval(() => {
-      if (!document.hidden && this._path === '') this.load(true)
+      if (!document.hidden && (this._path === '' || this._path === 'done')) this.load(true)
     }, 2000)
   }
 
@@ -158,31 +177,34 @@ class FerrumFixDownloads extends HTMLElement {
     if (this._path === 'settings' && !this.form && this.state) {
       const s = this.state.settings
       this.form = { ...s, passwords: (s.passwords || []).join('\n') }
-      this.loadRD()
     }
+    if (this._path === 'hosters' && !this.services) this.loadServices()
     if (this._path === 'add' && !this.form) this.form = { text: '', name: '', folder: '', password: '', extract: this.state?.settings?.extract ?? true }
     // Beim Ausfüllen nicht neu zeichnen, sonst ginge die Eingabe verloren.
-    if (!quiet || this._path === '') this.render()
+    if (!quiet || this._path === '' || this._path === 'done') this.render()
   }
 
-  async loadRD() {
+  async loadServices() {
     try {
-      this.rd = await this.ferrumnix.get('/realdebrid')
+      this.services = (await this.ferrumnix.get('/services')).services
     } catch (err) {
-      this.rd = { error: err?.code || 'connect' }
+      this.services = []
+      this.svcError = this.errText(err)
     }
-    if (this._path === 'settings') this.render()
+    if (this._path === 'hosters') this.render()
   }
 
   render() {
     locale = this.ferrumnix?.lang || undefined
     if (this._path === 'add') return this.renderAdd()
     if (this._path === 'settings') return this.renderSettings()
-    return this.renderList()
+    if (this._path === 'hosters') return this.renderHosters()
+    return this.renderList(this._path === 'done')
   }
 
   head(title) {
-    return `${this.styles()}<div class="ffx-top"><button data-go="">${esc(this.t('back'))}</button><h2>${esc(title)}</h2></div>${this.error ? `<p class="error">${esc(this.error)}</p>` : ''}`
+    const top = title ? `<div class="ffx-top"><button data-go="">${esc(this.t('back'))}</button><h2>${esc(title)}</h2></div>` : ''
+    return `${this.styles()}${top}${this.error ? `<p class="error">${esc(this.error)}</p>` : ''}`
   }
 
   pkgStats(p) {
@@ -199,35 +221,45 @@ class FerrumFixDownloads extends HTMLElement {
     return { size, done, speed, failed, active, finished, paused, count: p.links.length }
   }
 
-  renderList() {
+  renderList(done) {
     const st = this.state
     if (!st) {
       this.innerHTML = `${this.styles()}<p class="dim">${esc(this.error || this.t('loading'))}</p>`
       return
     }
     const s = st.settings
-    const top = `<div class="ffx-top">
+    const pk = st.packages.filter((p) => finished(p) === !!done)
+    let top
+    if (done) {
+      top = `<div class="ffx-top"><span class="ffx-grow"></span>
+        ${pk.length ? `<button data-act="clearDone">${esc(this.t('clearDone'))}</button>` : ''}</div>`
+      pk.sort((a, b) => String(b.finished || '').localeCompare(String(a.finished || '')))
+    } else {
+      top = `<div class="ffx-top">
       <button class="accent" data-go="add">${esc(this.t('add'))}</button>
       <button data-act="toggleAll">${esc(s.paused ? this.t('resumeAll') : this.t('pauseAll'))}</button>
-      <button data-go="settings">${esc(this.t('settings'))}</button>
       <span class="ffx-grow"></span>
       <span class="dim">${esc(this.t('summary', { active: st.active, queued: st.queued }))}${st.speed ? ' · ' + esc(bytes(st.speed)) + '/s' : ''}</span>
     </div>`
-    const paused = s.paused ? `<p class="ffx-warn">${esc(this.t('paused'))}</p>` : ''
-    const list = st.packages.length
-      ? st.packages.slice().reverse().map((p) => this.renderPackage(p)).join('')
-      : `<div class="card ffx-empty dim">${esc(this.t('none'))}</div>`
+      pk.reverse()
+    }
+    const paused = s.paused && !done ? `<p class="ffx-warn">${esc(this.t('paused'))}</p>` : ''
+    const list = pk.length
+      ? pk.map((p) => this.renderPackage(p, done)).join('')
+      : `<div class="card ffx-empty dim">${esc(this.t(done ? 'noneDone' : 'none'))}</div>`
     this.innerHTML = `${this.styles()}${top}${this.error ? `<p class="error">${esc(this.error)}</p>` : ''}${paused}<div class="ffx-list">${list}</div>`
     this.bind()
+    this.querySelector('[data-act="clearDone"]')?.addEventListener('click', () => this.clearDone(pk.length))
   }
 
-  renderPackage(p) {
+  renderPackage(p, done) {
     const x = this.pkgStats(p)
     const pct = x.size > 0 ? Math.min(100, Math.floor((x.done * 100) / x.size)) : x.count ? Math.floor((x.finished * 100) / x.count) : 0
     let state = `${x.finished} / ${x.count}`
     if (x.active) state += ' · ' + this.t('st.downloading') + (x.speed ? ' ' + bytes(x.speed) + '/s' : '')
     if (x.failed) state += ' · ' + x.failed + ' ' + this.t('st.failed')
     if (x.paused) state += ' · ' + this.t('st.paused')
+    if (done && p.finished && !p.finished.startsWith('0001')) state += ' · ' + this.t('finishedAt', { date: new Date(p.finished).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) })
     if (p.extractState) state += ' · ' + this.t('ex.' + p.extractState) + (p.extractError && p.extractState === 'failed' ? ' (' + this.errText(p.extractError) + ')' : '')
     const busy = p.links.some((l) => ['queued', 'resolving', 'downloading'].includes(l.state))
     const lvl = (x.failed && !busy) || p.extractState === 'failed' || p.extractState === 'password' ? 'error' : pct >= 100 && !busy ? 'ok' : ''
@@ -248,7 +280,7 @@ class FerrumFixDownloads extends HTMLElement {
         ${canExtract ? `<button data-pkg="${esc(p.id)}" data-act="extract">${esc(this.t('extractNow'))}</button>` : ''}
         <button data-pkg="${esc(p.id)}" data-act="details">${esc(open ? this.t('hide') : this.t('details'))}</button>
         <span class="ffx-grow"></span>
-        <button data-pkg="${esc(p.id)}" data-act="remove">${esc(this.t('remove'))}</button>
+        ${done ? `<button data-pkg="${esc(p.id)}" data-act="forget">${esc(this.t('removeEntry'))}</button>` : `<button data-pkg="${esc(p.id)}" data-act="remove">${esc(this.t('remove'))}</button>`}
       </div>${links}
     </div>`
   }
@@ -258,7 +290,7 @@ class FerrumFixDownloads extends HTMLElement {
     const bits = [this.t('st.' + l.state)]
     if (l.state === 'downloading' && l.speed) bits.push(bytes(l.speed) + '/s')
     if (l.size) bits.push(bytes(l.state === 'done' ? l.size : l.done) + ' / ' + bytes(l.size))
-    if (l.via) bits.push(this.t('via.' + l.via))
+    if (l.via) bits.push(l.via === 'direct' ? this.t('viaDirect') : this.t('via', { name: SERVICES[l.via]?.name || l.via }))
     if (l.error) bits.push(this.errText(l.error))
     const lvl = l.state === 'failed' ? 'error' : l.state === 'done' ? 'ok' : ''
     return `<div class="ffx-link">
@@ -289,20 +321,10 @@ class FerrumFixDownloads extends HTMLElement {
   renderSettings() {
     const f = this.form
     if (!f) {
-      this.innerHTML = `${this.head(this.t('settings'))}<p class="dim">${esc(this.t('loading'))}</p>`
+      this.innerHTML = `${this.head('')}<p class="dim">${esc(this.t('loading'))}</p>`
       return
     }
-    let rd = `<p class="dim">${esc(this.t('loading'))}</p>`
-    if (this.rd) {
-      if (!this.rd.configured) rd = `<p>${esc(this.t('rdNone'))}</p>`
-      else if (this.rd.error) rd = `<p class="ffx-err">${esc(this.t('rdErr', { err: this.errText(this.rd.error) }))}</p>`
-      else {
-        const u = this.rd.user || {}
-        const until = u.expiration ? new Date(u.expiration).toLocaleDateString(locale) : '?'
-        rd = `<p>${esc(this.t('rdUser', { user: u.username || '?', type: u.type || '?', until }))}</p>`
-      }
-    }
-    this.innerHTML = `${this.head(this.t('settings'))}<form class="card ffx-form" data-form="settings">
+    this.innerHTML = `${this.head('')}<form class="card ffx-form" data-form="settings">
       <label>${esc(this.t('parallel'))}<input type="number" name="parallel" min="1" max="10" value="${esc(f.parallel)}"></label>
       <label>${esc(this.t('speedLimit'))}<input type="number" name="speedLimit" min="0" value="${esc(f.speedLimit)}"></label>
       <label>${esc(this.t('retries'))}<input type="number" name="retries" min="0" max="20" value="${esc(f.retries)}"></label>
@@ -312,38 +334,128 @@ class FerrumFixDownloads extends HTMLElement {
       <span class="dim ffx-small">${esc(this.t('passwordsHint'))}</span>
       <div class="ffx-actions"><button class="accent" type="submit">${esc(this.t('save'))}</button>${this.notice ? `<span class="dim">${esc(this.notice)}</span>` : ''}</div>
     </form>
-    <form class="card ffx-form" data-rd><h3>${esc(this.t('rd'))}</h3>${rd}
-      <label>${esc(this.rd?.configured ? this.t('rdNew') : this.t('rdToken'))}<input name="token" type="password" autocomplete="off" maxlength="200" class="ffx-mono"></label>
-      <div class="ffx-actions"><button class="accent" type="submit">${esc(this.t('rdSave'))}</button>${this.rd?.configured ? `<button type="button" data-rdremove>${esc(this.t('rdRemove'))}</button>` : ''}${this.rdNotice ? `<span class="dim">${esc(this.rdNotice)}</span>` : ''}</div>
-      ${this.rdError ? `<p class="ffx-err">${esc(this.rdError)}</p>` : ''}
-      <p class="dim ffx-small">${esc(this.t('rdWhere'))}</p></form>`
+`
     this.bind()
-    const rdForm = this.querySelector('form[data-rd]')
-    rdForm?.addEventListener('submit', async (e) => {
+  }
+
+  renderHosters() {
+    this.innerHTML = `${this.head('')}${this.renderServices()}`
+    this.bind()
+    this.bindServices()
+  }
+
+  async clearDone(n) {
+    if (!(await this.ferrumnix.confirm(this.t('clearDoneAsk', { n })))) return
+    try {
+      await this.ferrumnix.post('/packages/clear-done', {})
+    } catch (err) {
+      this.error = this.errText(err)
+    }
+    this.load()
+  }
+
+  renderServices() {
+    if (!this.services) return `<div class="card ffx-form"><h3>${esc(this.t('acc'))}</h3><p class="dim">${esc(this.t('loading'))}</p></div>`
+    const rows = this.services.map((v, i) => {
+      let status = `<span class="dim">${esc(this.t('svcNone'))}</span>`
+      if (v.configured && v.error) status = `<span class="ffx-err">${esc(this.t('svcErr', { err: this.errText(v.error) }))}</span>`
+      else if (v.configured && v.account) {
+        const a = v.account
+        const bits = []
+        if (a.user) bits.push(this.t('svcOk', { user: a.user }))
+        if (a.premium) bits.push(a.expires ? this.t('svcPremium', { until: new Date(a.expires).toLocaleDateString(locale) }) : this.t('svcPremiumOpen'))
+        else bits.push(this.t('svcFree'))
+        status = `<span>${esc(bits.join(', '))}</span>`
+      } else if (v.configured) status = `<span>${esc(this.t('svcPremiumOpen'))}</span>`
+      const edit = this.editSvc === v.id
+      const form = !edit ? '' : `<form class="ffx-svcform" data-svcform="${esc(v.id)}">
+        ${v.login
+          ? `<label>${esc(this.t('svcUser'))}<input name="user" autocomplete="off" maxlength="200" required></label>
+             <label>${esc(this.t('svcPassword'))}<input name="password" type="password" autocomplete="new-password" maxlength="500" required></label>`
+          : `<label>${esc(this.t('svcToken'))}<input name="token" type="password" autocomplete="off" maxlength="300" class="ffx-mono" required></label>`}
+        ${SERVICES[v.id]?.help ? `<span class="dim ffx-small">${esc(SERVICES[v.id].help)}</span>` : ''}
+        <div class="ffx-actions"><button class="accent" type="submit">${esc(this.t('svcSave'))}</button><button type="button" data-svccancel>${esc(this.t('svcCancel'))}</button></div>
+        ${this.svcError ? `<p class="ffx-err">${esc(this.svcError)}</p>` : ''}
+      </form>`
+      return `<div class="ffx-svc">
+        <div class="ffx-svchead">
+          <span class="ffx-dot ${v.configured ? (v.error ? 'error' : 'ok') : 'off'}"></span>
+          <strong class="ffx-svcname">${esc(v.name)}</strong>
+          <span class="ffx-grow ffx-small">${status}</span>
+          <button class="plain" type="button" data-svcmove="${esc(v.id)}" data-dir="-1" title="${esc(this.t('svcUp'))}" ${i === 0 ? 'disabled' : ''}>&#9650;</button>
+          <button class="plain" type="button" data-svcmove="${esc(v.id)}" data-dir="1" title="${esc(this.t('svcDown'))}" ${i === this.services.length - 1 ? 'disabled' : ''}>&#9660;</button>
+          ${edit ? '' : `<button type="button" data-svcedit="${esc(v.id)}">${esc(v.configured ? this.t('svcChange') : this.t('svcSetup'))}</button>`}
+          ${v.configured && !edit ? `<button type="button" data-svcremove="${esc(v.id)}">${esc(this.t('svcRemove'))}</button>` : ''}
+        </div>${form}
+      </div>`
+    })
+    return `<div class="card ffx-form"><h3>${esc(this.t('acc'))}</h3>
+      <p class="dim ffx-small">${esc(this.t('accHint'))}</p>
+      ${!this.editSvc && this.svcError ? `<p class="ffx-err">${esc(this.svcError)}</p>` : ''}
+      <div class="ffx-svcs">${rows.join('')}</div></div>`
+  }
+
+  bindServices() {
+    this.querySelectorAll('[data-svcedit]').forEach((b) => b.addEventListener('click', () => {
+      this.editSvc = b.dataset.svcedit
+      this.svcError = ''
+      this.render()
+      this.querySelector('[data-svcform] input')?.focus()
+    }))
+    this.querySelector('[data-svccancel]')?.addEventListener('click', () => {
+      this.editSvc = this.svcError = ''
+      this.render()
+    })
+    const f = this.querySelector('form[data-svcform]')
+    f?.addEventListener('submit', async (e) => {
       e.preventDefault()
-      const token = new FormData(rdForm).get('token')
-      if (!String(token || '').trim()) return
+      const id = f.dataset.svcform
+      const d = new FormData(f)
+      const body = {}
+      for (const k of ['token', 'user', 'password']) if (d.has(k)) body[k] = d.get(k)
       try {
-        this.rd = await this.ferrumnix.api('PUT', '/realdebrid', { token })
-        this.rdError = ''
-        this.rdNotice = this.t('saved')
+        const v = await this.ferrumnix.api('PUT', '/services/' + encodeURIComponent(id), body)
+        this.services = this.services.map((x) => (x.id === id ? { ...x, ...v, error: '' } : x))
+        this.editSvc = this.svcError = ''
       } catch (err) {
-        this.rdError = this.errText(err)
-        this.rdNotice = ''
+        this.svcError = this.errText(err)
       }
       this.render()
     })
-    this.querySelector('[data-rdremove]')?.addEventListener('click', async () => {
-      if (!(await this.ferrumnix.confirm(this.t('rdRemoveAsk'), { danger: true }))) return
+    this.querySelectorAll('[data-svcremove]').forEach((b) => b.addEventListener('click', async () => {
+      const id = b.dataset.svcremove
+      const v = this.services.find((x) => x.id === id)
+      if (!(await this.ferrumnix.confirm(this.t('svcRemoveAsk', { name: v?.name || id }), { danger: true }))) return
       try {
-        await this.ferrumnix.api('DELETE', '/realdebrid')
-        this.rd = { configured: false }
-        this.rdError = this.rdNotice = ''
+        await this.ferrumnix.api('DELETE', '/services/' + encodeURIComponent(id))
+        this.services = this.services.map((x) => (x.id === id ? { ...x, configured: false, account: undefined, error: '' } : x))
+        this.svcError = ''
       } catch (err) {
-        this.rdError = this.errText(err)
+        this.svcError = this.errText(err)
       }
       this.render()
-    })
+    }))
+    this.querySelectorAll('[data-svcmove]').forEach((b) => b.addEventListener('click', () => this.moveService(b.dataset.svcmove, Number(b.dataset.dir))))
+  }
+
+  async moveService(id, dir) {
+    const list = [...this.services]
+    const i = list.findIndex((x) => x.id === id)
+    const j = i + dir
+    if (i < 0 || j < 0 || j >= list.length) return
+    ;[list[i], list[j]] = [list[j], list[i]]
+    const prev = this.services
+    this.services = list
+    this.render()
+    try {
+      const s = { ...this.state.settings, services: list.map((x) => x.id) }
+      await this.ferrumnix.api('PUT', '/settings', s)
+      this.state.settings = s
+    } catch (err) {
+      this.services = prev
+      this.svcError = this.errText(err)
+      this.render()
+    }
   }
 
   bind() {
@@ -386,7 +498,7 @@ class FerrumFixDownloads extends HTMLElement {
     const f = this.form
     const body = {
       parallel: Number(f.parallel), speedLimit: Number(f.speedLimit), retries: Number(f.retries), extract: !!f.extract, deleteArchives: !!f.deleteArchives,
-      passwords: String(f.passwords || '').split('\n').map((s) => s.replace(/\r$/, '')).filter((s) => s !== ''), paused: !!this.state?.settings?.paused,
+      passwords: String(f.passwords || '').split('\n').map((s) => s.replace(/\r$/, '')).filter((s) => s !== ''), paused: !!this.state?.settings?.paused, services: this.state?.settings?.services || [],
     }
     try {
       await this.ferrumnix.api('PUT', '/settings', body)
@@ -416,7 +528,10 @@ class FerrumFixDownloads extends HTMLElement {
       return this.render()
     }
     let body
-    if (act === 'remove') {
+    if (act === 'forget') {
+      act = 'remove'
+      body = { deleteFiles: false }
+    } else if (act === 'remove') {
       const p = this.state.packages.find((x) => x.id === id)
       const i = await this.ferrumnix.choose(this.t('remove'), this.t('removeAsk', { name: p?.name || '' }) + ' ' + this.t('removeHint'), [this.t('removeKeep'), this.t('removeDelete')])
       if (i < 0) return
@@ -479,6 +594,14 @@ class FerrumFixDownloads extends HTMLElement {
       ferrumfix-downloads .ffx-mono { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.85rem; }
       ferrumfix-downloads .ffx-warn { color: var(--warn, #d29922); margin: 0 0 10px; }
       ferrumfix-downloads .ffx-err { color: var(--danger, #e5484d); }
+      ferrumfix-downloads .ffx-dot.off { background: var(--border); }
+      ferrumfix-downloads .ffx-svcs { display: flex; flex-direction: column; }
+      ferrumfix-downloads .ffx-svc { border-top: 1px solid var(--border); padding: 10px 0; display: flex; flex-direction: column; gap: 10px; }
+      ferrumfix-downloads .ffx-svc:first-child { border-top: none; }
+      ferrumfix-downloads .ffx-svchead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+      ferrumfix-downloads .ffx-svcname { min-width: 110px; }
+      ferrumfix-downloads .ffx-svcform { display: flex; flex-direction: column; gap: 10px; padding-left: 20px; }
+      ferrumfix-downloads button.plain:disabled { opacity: 0.35; cursor: default; }
       @media (max-width: 700px) {
         ferrumfix-downloads .ffx-link { grid-template-columns: minmax(0, 1fr); }
         ferrumfix-downloads .ffx-lact { grid-column: 1; grid-row: auto; justify-content: flex-end; }

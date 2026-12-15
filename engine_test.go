@@ -32,7 +32,7 @@ type testEnv struct {
 	done  chan struct{}
 }
 
-func newTestEnv(t *testing.T, rd *realDebrid) *testEnv {
+func newTestEnv(t *testing.T, h *hosters) *testEnv {
 	t.Helper()
 	dir := t.TempDir()
 	root, err := os.OpenRoot(dir)
@@ -44,11 +44,14 @@ func newTestEnv(t *testing.T, rd *realDebrid) *testEnv {
 		t.Fatal(err)
 	}
 	client := newClient((&net.Dialer{Timeout: 5 * time.Second}).DialContext)
-	e := newEngine(q, root, &resolver{rd: rd}, client, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e := newEngine(q, root, &resolver{h: h, order: func() []string { _, s := q.view(); return s.Services }}, client, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	e.retryBase = 10 * time.Millisecond
 	env := &testEnv{t: t, dir: dir, q: q, eng: e, notes: make(chan string, 20), done: make(chan struct{})}
 	e.notify = func(kind string, p *Package, vars map[string]string) { env.notes <- kind + ":" + p.Name }
-	env.api = (&api{q: q, eng: e, rd: rd}).Handler()
+	if h == nil {
+		h = newHosters()
+	}
+	env.api = (&api{q: q, eng: e, h: h}).Handler()
 	ctx, cancel := context.WithCancel(context.Background())
 	env.stop = cancel
 	go func() {
@@ -352,57 +355,6 @@ func TestPauseAndRemove(t *testing.T) {
 	}
 }
 
-func TestRealDebrid(t *testing.T) {
-	body := randomBytes(40 << 10)
-	files := httptest.NewServer(&fileServer{files: map[string][]byte{"/d/file.bin": body}})
-	defer files.Close()
-	var gotAuth, gotLink, gotPass string
-	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/hosts/domains":
-			w.Write([]byte(`["hoster.example","andere.example"]`))
-		case "/unrestrict/link":
-			gotAuth = r.Header.Get("Authorization")
-			r.ParseForm()
-			gotLink, gotPass = r.PostForm.Get("link"), r.PostForm.Get("password")
-			if strings.Contains(gotLink, "kaputt") {
-				w.WriteHeader(http.StatusServiceUnavailable)
-				w.Write([]byte(`{"error":"unavailable_file","error_code":24}`))
-				return
-			}
-			json.NewEncoder(w).Encode(map[string]any{"filename": "Echter Name.bin", "filesize": len(body), "download": files.URL + "/d/file.bin"})
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer api.Close()
-	rd := &realDebrid{base: api.URL, client: http.DefaultClient, now: time.Now,
-		token: func(context.Context) (string, error) { return "tok", nil }}
-	env := newTestEnv(t, rd)
-	env.add("https://www.hoster.example/abc123/file", map[string]any{"password": "linkpw"})
-	env.waitNote("package_done:Paket")
-	got, _ := os.ReadFile(filepath.Join(env.dir, "Paket", "Echter Name.bin"))
-	if !bytes.Equal(got, body) || gotAuth != "Bearer tok" || gotPass != "linkpw" || !strings.Contains(gotLink, "abc123") {
-		t.Fatalf("auth %q link %q pass %q", gotAuth, gotLink, gotPass)
-	}
-	pk, _ := env.q.view()
-	if pk[0].Links[0].Via != "realdebrid" {
-		t.Fatalf("via %q", pk[0].Links[0].Via)
-	}
-	// Ein Rechner, den Real-Debrid nicht kennt, wird direkt geladen.
-	if ok, _ := rd.supports(context.Background(), "files.example"); ok {
-		t.Fatal("unknown host supported")
-	}
-	if ok, _ := rd.supports(context.Background(), "dl.andere.example"); !ok {
-		t.Fatal("subdomain not supported")
-	}
-	// Ohne Token gar nicht.
-	rd.token = func(context.Context) (string, error) { return "", nil }
-	if ok, _ := rd.supports(context.Background(), "hoster.example"); ok {
-		t.Fatal("supported without token")
-	}
-}
-
 func TestGuardDial(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	defer srv.Close()
@@ -451,32 +403,26 @@ func TestSettingsValidation(t *testing.T) {
 	}
 }
 
-// Den Token nimmt die Oberfläche der Downloads an, prüft ihn bei Real-Debrid und gibt ihn dem Kern.
-func TestSaveRealDebridToken(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer gutertoken123" {
-			w.WriteHeader(http.StatusUnauthorized)
-			w.Write([]byte(`{"error":"bad_token","error_code":8}`))
-			return
-		}
-		w.Write([]byte(`{"username":"anna","type":"premium","expiration":"2027-01-01T00:00:00.000Z"}`))
-	}))
+// Abgeschlossene Pakete verschwinden aus der Liste, die Dateien bleiben; laufende und gescheiterte bleiben.
+func TestClearDone(t *testing.T) {
+	a := randomBytes(20 << 10)
+	srv := httptest.NewServer(&fileServer{files: map[string][]byte{"/eins.bin": a}})
 	defer srv.Close()
-	stored := "alt"
-	rd := &realDebrid{base: srv.URL, client: http.DefaultClient, now: time.Now, token: func(context.Context) (string, error) { return stored, nil }}
-	env := newTestEnv(t, rd)
-	env.api = (&api{q: env.q, eng: env.eng, rd: rd, setToken: func(_ context.Context, v string) error { stored = v; return nil }}).Handler()
-	if rec := env.call("PUT", "/api/realdebrid", map[string]string{"token": "falschertoken"}); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "rd_bad_token") || stored != "alt" {
-		t.Fatalf("bad token: %d %s, stored %q", rec.Code, rec.Body, stored)
+	env := newTestEnv(t, nil)
+	env.add(srv.URL+"/eins.bin", nil)
+	env.waitNote("package_done:Paket")
+	env.q.change(func() {
+		env.q.packages = append(env.q.packages, &Package{ID: "kaputt", Name: "Kaputt", Folder: "Kaputt", Links: []*Link{{ID: "l1", URL: srv.URL + "/fehlt", State: stFailed}}})
+	})
+	rec := env.call("POST", "/api/packages/clear-done", map[string]any{})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"removed":1`) {
+		t.Fatalf("clear: %d %s", rec.Code, rec.Body)
 	}
-	if rec := env.call("PUT", "/api/realdebrid", map[string]string{"token": "x y"}); rec.Code != http.StatusBadRequest {
-		t.Fatalf("invalid token: %d", rec.Code)
+	pk, _ := env.q.view()
+	if len(pk) != 1 || pk[0].ID != "kaputt" {
+		t.Fatalf("left %+v", pk)
 	}
-	rec := env.call("PUT", "/api/realdebrid", map[string]string{"token": " gutertoken123 "})
-	if rec.Code != http.StatusOK || stored != "gutertoken123" || strings.Contains(rec.Body.String(), "gutertoken123") || !strings.Contains(rec.Body.String(), "premium") {
-		t.Fatalf("save: %d %s, stored %q", rec.Code, rec.Body, stored)
-	}
-	if rec := env.call("DELETE", "/api/realdebrid", nil); rec.Code != http.StatusNoContent || stored != "" {
-		t.Fatalf("delete: %d, stored %q", rec.Code, stored)
+	if got, err := os.ReadFile(filepath.Join(env.dir, "Paket", "eins.bin")); err != nil || !bytes.Equal(got, a) {
+		t.Fatalf("file gone: %v", err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Bitpainter75/FerrumTix/sdk/ferrumnix"
@@ -19,12 +20,10 @@ import (
 type api struct {
 	q     *queue
 	eng   *engine
-	rd    *realDebrid
+	h     *hosters
 	audit func(ctx context.Context, user ferrumnix.Claims, detail string) error
 	// coreRef ist der Rückkanal (für die Kachel).
 	coreRef *ferrumnix.Core
-	// setToken speichert den Token von Real-Debrid verschlüsselt im Kern (leer: löschen).
-	setToken func(ctx context.Context, token string) error
 }
 
 func (a *api) core() *ferrumnix.Core { return a.coreRef }
@@ -53,12 +52,13 @@ func (a *api) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/state", a.state)
 	mux.HandleFunc("POST /api/packages", a.add)
+	mux.HandleFunc("POST /api/packages/clear-done", a.clearDone)
 	mux.HandleFunc("POST /api/packages/{id}/{action}", a.packageAction)
 	mux.HandleFunc("POST /api/links/{id}/{action}", a.linkAction)
 	mux.HandleFunc("PUT /api/settings", a.saveSettings)
-	mux.HandleFunc("GET /api/realdebrid", a.realDebrid)
-	mux.HandleFunc("PUT /api/realdebrid", a.saveRealDebrid)
-	mux.HandleFunc("DELETE /api/realdebrid", a.removeRealDebrid)
+	mux.HandleFunc("GET /api/services", a.services)
+	mux.HandleFunc("PUT /api/services/{id}", a.saveService)
+	mux.HandleFunc("DELETE /api/services/{id}", a.removeService)
 	return mux
 }
 
@@ -73,6 +73,9 @@ type stateView struct {
 
 func (a *api) state(w http.ResponseWriter, r *http.Request) {
 	pk, s := a.q.view()
+	if a.h != nil {
+		s.Services = a.h.order(s.Services)
+	}
 	v := stateView{Packages: pk, Settings: s}
 	for _, p := range pk {
 		for _, l := range p.Links {
@@ -279,6 +282,26 @@ func (a *api) packageAction(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// clearDone nimmt alle abgeschlossenen Pakete aus der Liste; die Dateien bleiben.
+func (a *api) clearDone(w http.ResponseWriter, r *http.Request) {
+	n := 0
+	a.q.change(func() {
+		keep := a.q.packages[:0]
+		for _, p := range a.q.packages {
+			if isFinished(p) {
+				n++
+				continue
+			}
+			keep = append(keep, p)
+		}
+		a.q.packages = keep
+	})
+	if n > 0 {
+		a.note(r, fmt.Sprintf("removed %d finished packages from the list", n))
+	}
+	ferrumnix.WriteJSON(w, http.StatusOK, map[string]int{"removed": n})
+}
+
 func (a *api) linkAction(w http.ResponseWriter, r *http.Request) {
 	id, action := r.PathValue("id"), r.PathValue("action")
 	var folder, file string
@@ -356,6 +379,13 @@ func (a *api) saveSettings(w http.ResponseWriter, r *http.Request) {
 	if s.Passwords == nil {
 		s.Passwords = []string{}
 	}
+	if len(s.Services) > 50 {
+		writeError(w, http.StatusBadRequest, "bad_settings")
+		return
+	}
+	if a.h != nil {
+		s.Services = a.h.order(s.Services)
+	}
 	a.q.change(func() { a.q.settings = s })
 	a.eng.applyLimit(s.SpeedLimit)
 	if s.Paused {
@@ -384,58 +414,114 @@ func (a *api) saveSettings(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-var reToken = regexp.MustCompile(`^[A-Za-z0-9_-]{8,200}$`)
+var (
+	reToken = regexp.MustCompile(`^[A-Za-z0-9_.:-]{8,300}$`)
+	reUser  = regexp.MustCompile(`^[^\x00-\x1f]{1,200}$`)
+)
 
-// saveRealDebrid prüft einen neuen Token bei Real-Debrid und speichert ihn erst dann im Kern. Der
-// Token geht nie zurück an den Browser.
-func (a *api) saveRealDebrid(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Token string `json:"token"`
-	}
-	if !decode(w, r, 4<<10, &body) {
-		return
-	}
-	tok := strings.TrimSpace(body.Token)
-	if !reToken.MatchString(tok) {
-		writeError(w, http.StatusBadRequest, "rd_bad_token")
-		return
-	}
+// serviceView ist ein Dienst für die Oberfläche; Zugänge erscheinen nie darin.
+type serviceView struct {
+	ID         string       `json:"id"`
+	Name       string       `json:"name"`
+	Login      bool         `json:"login"`
+	Configured bool         `json:"configured"`
+	Account    *accountInfo `json:"account,omitempty"`
+	Error      string       `json:"error,omitempty"`
+}
+
+// services nennt alle Dienste in der gewählten Reihenfolge und prüft eingerichtete Konten.
+func (a *api) services(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	check := &realDebrid{base: a.rd.base, client: a.rd.client, now: a.rd.now, token: func(context.Context) (string, error) { return tok, nil }}
-	u, err := check.user(ctx)
+	_, s := a.q.view()
+	order := a.h.order(s.Services)
+	out := make([]serviceView, len(order))
+	var wg sync.WaitGroup
+	for i, id := range order {
+		h := a.h.byID[id]
+		out[i] = serviceView{ID: id, Name: h.svc.name(), Login: h.svc.login()}
+		wg.Add(1)
+		go func(v *serviceView) {
+			defer wg.Done()
+			c, err := h.cred(ctx)
+			if err != nil {
+				v.Error = errorCode(err)
+				return
+			}
+			if c.empty() {
+				return
+			}
+			v.Configured = true
+			acc, err := h.svc.account(ctx, c)
+			if err != nil {
+				v.Error = errorCode(err)
+				return
+			}
+			v.Account = &acc
+		}(&out[i])
+	}
+	wg.Wait()
+	ferrumnix.WriteJSON(w, http.StatusOK, map[string]any{"services": out})
+}
+
+// saveService prüft einen neuen Zugang beim Dienst und speichert ihn erst dann im Kern. Der Zugang
+// geht nie zurück an den Browser.
+func (a *api) saveService(w http.ResponseWriter, r *http.Request) {
+	h := a.h.byID[r.PathValue("id")]
+	if h == nil {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	var body struct {
+		Token    string `json:"token"`
+		User     string `json:"user"`
+		Password string `json:"password"`
+	}
+	if !decode(w, r, 8<<10, &body) {
+		return
+	}
+	var c credential
+	if h.svc.login() {
+		c.User, c.Password = strings.TrimSpace(body.User), body.Password
+		if !reUser.MatchString(c.User) || c.Password == "" || len(c.Password) > 500 {
+			writeError(w, http.StatusBadRequest, h.svc.id()+"_"+svcBadToken)
+			return
+		}
+	} else {
+		c.Token = strings.TrimSpace(body.Token)
+		if !reToken.MatchString(c.Token) {
+			writeError(w, http.StatusBadRequest, h.svc.id()+"_"+svcBadToken)
+			return
+		}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	acc, err := h.svc.account(ctx, c)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, errorCode(err))
 		return
 	}
-	if err := a.setToken(ctx, tok); err != nil {
+	if err := h.set(ctx, c); err != nil {
 		writeError(w, http.StatusBadGateway, errorCode(err))
 		return
 	}
-	a.note(r, "set Real-Debrid token")
+	h.forget()
+	a.note(r, "set access of "+h.svc.id())
 	a.eng.wake()
-	ferrumnix.WriteJSON(w, http.StatusOK, map[string]any{"configured": true, "user": u})
+	ferrumnix.WriteJSON(w, http.StatusOK, serviceView{ID: h.svc.id(), Name: h.svc.name(), Login: h.svc.login(), Configured: true, Account: &acc})
 }
 
-func (a *api) removeRealDebrid(w http.ResponseWriter, r *http.Request) {
-	if err := a.setToken(r.Context(), ""); err != nil {
+func (a *api) removeService(w http.ResponseWriter, r *http.Request) {
+	h := a.h.byID[r.PathValue("id")]
+	if h == nil {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if err := h.set(r.Context(), credential{}); err != nil {
 		writeError(w, http.StatusBadGateway, errorCode(err))
 		return
 	}
-	a.note(r, "removed Real-Debrid token")
+	h.forget()
+	a.note(r, "removed access of "+h.svc.id())
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (a *api) realDebrid(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-	defer cancel()
-	u, err := a.rd.user(ctx)
-	switch {
-	case errors.Is(err, errNoToken):
-		ferrumnix.WriteJSON(w, http.StatusOK, map[string]any{"configured": false})
-	case err != nil:
-		ferrumnix.WriteJSON(w, http.StatusOK, map[string]any{"configured": true, "error": errorCode(err)})
-	default:
-		ferrumnix.WriteJSON(w, http.StatusOK, map[string]any{"configured": true, "user": u})
-	}
 }

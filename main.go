@@ -9,6 +9,8 @@
 package main
 
 import (
+	_ "time/tzdata" // Zeitzonen auch ohne Dateien im Abbild (Ablauf bei 1fichier)
+
 	"context"
 	_ "embed"
 	"errors"
@@ -40,9 +42,9 @@ func env(key, def string) string {
 
 func manifest() ferrumnix.Manifest {
 	return ferrumnix.Manifest{
-		API:       1,
-		ID:        "ferrumfix",
-		Version:   version,
+		API:     1,
+		ID:      "ferrumfix",
+		Version: version,
 		// In FerrumNix heißt das Plugin nach dem, was es tut; FerrumFix ist nur der Name von
 		// Repository und Image (Patrick, 2026-12-15).
 		Name:      ferrumnix.Text{"en": "Downloads"},
@@ -50,13 +52,17 @@ func manifest() ferrumnix.Manifest {
 		AdminOnly: true,
 		Networks:  "home",
 		Permissions: ferrumnix.Permissions{
-			Secrets: []ferrumnix.Secret{
-				{Name: "realdebrid", Type: "token", Label: ferrumnix.Text{"en": "Real-Debrid API token", "de": "API-Token von Real-Debrid"}},
-			},
+			Secrets:  serviceSecrets(),
 			Notify:   true,
 			Outbound: []string{"internet", "home"},
 		},
-		Nav:   []ferrumnix.NavEntry{{Path: "", Label: ferrumnix.Text{"en": "Downloads"}, Icon: "download"}},
+		// Mehrere Einträge: FerrumNix zeigt sie als linke Leiste der Seite (Unterseiten).
+		Nav: []ferrumnix.NavEntry{
+			{Path: "", Label: ferrumnix.Text{"en": "Active downloads", "de": "Laufende Downloads"}, Icon: "download"},
+			{Path: "done", Label: ferrumnix.Text{"en": "Finished", "de": "Abgeschlossen"}, Icon: "check"},
+			{Path: "hosters", Label: ferrumnix.Text{"en": "Hosters", "de": "Hoster"}, Icon: "key"},
+			{Path: "settings", Label: ferrumnix.Text{"en": "Settings", "de": "Einstellungen"}, Icon: "settings"},
+		},
 		Tiles: []ferrumnix.Tile{{ID: "downloads", Kind: "facts", Label: ferrumnix.Text{"en": "Downloads"}}},
 		Jobs:  []ferrumnix.JobSpec{{ID: "tile", Every: "1m", Live: "20s", Label: ferrumnix.Text{"en": "Update the tile", "de": "Kachel aktualisieren"}}},
 		Notifications: map[string]ferrumnix.Text{
@@ -119,11 +125,9 @@ func runPlugin(log *slog.Logger) error {
 		return err
 	}
 	client := newClient(guardDial(30 * time.Second))
-	rd := &realDebrid{base: realDebridBase, client: &http.Client{Timeout: 60 * time.Second, Transport: client.Transport},
-		now: time.Now}
-	rdToken := &secretCache{core: p.Core, name: "realdebrid"}
-	rd.token = rdToken.get
-	eng = newEngine(q, root, &resolver{rd: rd}, client, log)
+	svcClient := &http.Client{Timeout: 60 * time.Second, Transport: client.Transport}
+	h := buildHosters(p.Core, svcClient)
+	eng = newEngine(q, root, &resolver{h: h, order: func() []string { _, s := q.view(); return s.Services }}, client, log)
 	eng.notify = func(kind string, pk *Package, vars map[string]string) {
 		v := map[string]string{"name": pk.Name}
 		for k, x := range vars {
@@ -138,7 +142,7 @@ func runPlugin(log *slog.Logger) error {
 			}
 		}()
 	}
-	a = &api{q: q, eng: eng, rd: rd, audit: p.Core.Audit, coreRef: p.Core, setToken: rdToken.set}
+	a = &api{q: q, eng: eng, h: h, audit: p.Core.Audit, coreRef: p.Core}
 	// Die Kachel kommt gleich nach dem Start und dann bei jeder Änderung (höchstens alle 10 s), dazu
 	// über den Job tile, den der Kern regelmäßig anstößt.
 	var tileMu sync.Mutex
@@ -173,6 +177,72 @@ func runPlugin(log *slog.Logger) error {
 	stop()
 	<-done
 	return err
+}
+
+// buildHosters legt alle Dienste an. Zugänge mit Token liegen im Kern unter der Kennung des Dienstes,
+// solche mit Benutzer und Kennwort unter "<id>_user" und "<id>_password".
+func buildHosters(core *ferrumnix.Core, client *http.Client) *hosters {
+	var list []*hoster
+	for _, svc := range allServices(client) {
+		h := &hoster{svc: svc}
+		if svc.login() {
+			user := &secretCache{core: core, name: svc.id() + "_user"}
+			pw := &secretCache{core: core, name: svc.id() + "_password"}
+			h.cred = func(ctx context.Context) (credential, error) {
+				u, err := user.get(ctx)
+				if err != nil {
+					return credential{}, err
+				}
+				k, err := pw.get(ctx)
+				return credential{User: u, Password: k}, err
+			}
+			h.set = func(ctx context.Context, c credential) error {
+				if err := pw.set(ctx, c.Password); err != nil {
+					return err
+				}
+				return user.set(ctx, c.User)
+			}
+		} else {
+			tok := &secretCache{core: core, name: svc.id()}
+			h.cred = func(ctx context.Context) (credential, error) {
+				t, err := tok.get(ctx)
+				return credential{Token: t}, err
+			}
+			h.set = func(ctx context.Context, c credential) error { return tok.set(ctx, c.Token) }
+		}
+		list = append(list, h)
+	}
+	return newHosters(list...)
+}
+
+// serviceSecrets sind die Zugänge aller Dienste für das Manifest.
+func serviceSecrets() []ferrumnix.Secret {
+	var out []ferrumnix.Secret
+	for _, svc := range allServices(nil) {
+		n := svc.name()
+		if svc.login() {
+			out = append(out,
+				ferrumnix.Secret{Name: svc.id() + "_user", Type: "text", Label: ferrumnix.Text{"en": n + " user name", "de": "Benutzername bei " + n}},
+				ferrumnix.Secret{Name: svc.id() + "_password", Type: "password", Label: ferrumnix.Text{"en": n + " password", "de": "Kennwort bei " + n}})
+		} else {
+			out = append(out, ferrumnix.Secret{Name: svc.id(), Type: "token", Label: ferrumnix.Text{"en": n + " API key", "de": "API-Schlüssel von " + n}})
+		}
+	}
+	return out
+}
+
+// allServices sind alle Dienste in der Grundreihenfolge: erst einzelne Hoster mit eigenem Konto, dann
+// die Multi-Hoster.
+func allServices(client *http.Client) []service {
+	return []service{
+		&oneFichier{base: oneFichierBase, client: client, gap: 400 * time.Millisecond},
+		&rapidgator{base: rapidgatorBase, client: client},
+		&realDebrid{base: realDebridBase, client: client},
+		&allDebrid{base: allDebridBase, client: client, poll: 5 * time.Second},
+		&premiumize{base: premiumizeBase, client: client},
+		&torBox{base: torBoxBase, client: client, poll: 5 * time.Second},
+		&debridLink{base: debridLinkBase, client: client, poll: 5 * time.Second, now: time.Now},
+	}
 }
 
 // secretCache liest einen Zugang aus dem Kern und hält ihn eine Minute im Speicher; fehlt er, ist

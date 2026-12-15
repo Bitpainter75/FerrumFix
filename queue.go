@@ -77,6 +77,8 @@ type Settings struct {
 	Passwords      []string `json:"passwords"`
 	// Paused hält die ganze Warteschlange an.
 	Paused bool `json:"paused"`
+	// Services ist die Reihenfolge, in der die Dienste gefragt werden (Kennungen).
+	Services []string `json:"services"`
 }
 
 func defaultSettings() Settings {
@@ -222,4 +224,22 @@ func newID() string {
 	b := make([]byte, 8)
 	rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+// isFinished sagt, ob ein Paket abgeschlossen ist: alle Dateien geladen und nichts mehr zu entpacken
+// (auch nicht gescheitert). Gescheiterte bleiben bei den laufenden, damit sie auffallen.
+func isFinished(p *Package) bool {
+	if len(p.Links) == 0 {
+		return false
+	}
+	for _, l := range p.Links {
+		if l.State != stDone {
+			return false
+		}
+	}
+	switch p.ExtractState {
+	case exWaiting, exRunning, exFailed, exPassword:
+		return false
+	}
+	return true
 }

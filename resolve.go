@@ -182,24 +182,52 @@ func safeName(s string) string {
 	return s
 }
 
-// resolver löst Links auf. Real-Debrid geht vor, wenn ein Token da ist und der Dienst den Rechner
-// kennt; sonst wird der Link direkt geladen.
+// resolver löst Links auf. Die eingerichteten Dienste werden in der gewählten Reihenfolge gefragt; der
+// erste, der den Rechner kennt und den Link liefert, gewinnt. Scheitert einer, kommt der nächste dran,
+// außer die Datei ist sicher offline. Kennt kein Dienst den Rechner, wird der Link direkt geladen.
 type resolver struct {
-	rd *realDebrid
+	h *hosters
+	// order liefert die gewählte Reihenfolge (aus den Einstellungen).
+	order func() []string
 }
 
 func (r *resolver) resolve(ctx context.Context, link, password string) (resolved, error) {
 	if _, err := parseLink(link); err != nil {
 		return resolved{}, err
 	}
-	if r.rd != nil {
-		ok, err := r.rd.supports(ctx, hostOf(link))
-		if err != nil && !errors.Is(err, errNoToken) {
-			return resolved{}, err
+	host := hostOf(link)
+	var first error
+	if r.h != nil {
+		var saved []string
+		if r.order != nil {
+			saved = r.order()
 		}
-		if ok {
-			return r.rd.unrestrict(ctx, link, password)
+		for _, id := range r.h.order(saved) {
+			h := r.h.byID[id]
+			ok, c, err := h.supports(ctx, host)
+			if err != nil {
+				if first == nil {
+					first = err
+				}
+				continue
+			}
+			if !ok {
+				continue
+			}
+			res, err := h.svc.unrestrict(ctx, c, link, password)
+			if err == nil {
+				return res, nil
+			}
+			if errorCode(err) == "offline" || ctx.Err() != nil {
+				return resolved{}, err
+			}
+			if first == nil || errorCode(first) == "core_unreachable" {
+				first = err
+			}
 		}
+	}
+	if first != nil {
+		return resolved{}, first
 	}
 	return resolved{URL: link, Name: nameFromURL(link), Via: "direct"}, nil
 }
