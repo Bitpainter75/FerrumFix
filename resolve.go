@@ -189,6 +189,8 @@ type resolver struct {
 	h *hosters
 	// order liefert die gewählte Reihenfolge (aus den Einstellungen).
 	order func() []string
+	// report meldet jeden Versuch bei einem Dienst (Art "resolve.<dienst>"); nil: nichts.
+	report func(action string, ok bool, code string, took time.Duration)
 }
 
 func (r *resolver) resolve(ctx context.Context, link, password string) (resolved, error) {
@@ -214,7 +216,15 @@ func (r *resolver) resolve(ctx context.Context, link, password string) (resolved
 			if !ok {
 				continue
 			}
+			began := time.Now()
 			res, err := h.svc.unrestrict(ctx, c, link, password)
+			if r.report != nil && ctx.Err() == nil {
+				code := ""
+				if err != nil {
+					code = errorCode(err)
+				}
+				r.report("resolve."+id, err == nil, code, time.Since(began))
+			}
 			if err == nil {
 				return res, nil
 			}

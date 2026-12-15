@@ -29,6 +29,8 @@ type engine struct {
 	res    *resolver
 	log    *slog.Logger
 	notify func(kind string, p *Package, vars map[string]string)
+	// report meldet einen Schritt an das Log von FerrumNix (nur Art, Ergebnis, Code, Dauer).
+	report func(action string, ok bool, code string, took time.Duration)
 	now    func() time.Time
 	// retryBase ist die Pause vor dem ersten neuen Versuch (verdoppelt je Versuch, im Test kurz).
 	retryBase time.Duration
@@ -62,6 +64,7 @@ func newEngine(q *queue, root *os.Root, res *resolver, client *http.Client, log 
 		limiter: rate.NewLimiter(rate.Inf, chunk*4), kick: make(chan struct{}, 1),
 		running: map[string]*task{}, retryAt: map[string]time.Time{}, extract: map[string]bool{}}
 	e.notify = func(string, *Package, map[string]string) {}
+	e.report = func(string, bool, string, time.Duration) {}
 	_, s := q.view()
 	e.applyLimit(s.SpeedLimit)
 	return e
@@ -190,9 +193,23 @@ func (e *engine) start(ctx context.Context, p *Package, l *Link) {
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
+		began := time.Now()
 		err := e.download(tctx, t, pkg, link)
 		cancel()
-		e.finish(t, l.ID, err)
+		e.finish(t, link.ID, err)
+		if stop, _ := t.stop.Load().(string); stop == "" && ctx.Err() == nil {
+			via := "direct"
+			e.q.mu.Lock()
+			if _, x := e.q.findLink(link.ID); x != nil && x.Via != "" {
+				via = x.Via
+			}
+			e.q.mu.Unlock()
+			code := ""
+			if err != nil {
+				code = errorCode(err)
+			}
+			e.report("download."+via, err == nil, code, time.Since(began))
+		}
 	}()
 }
 
@@ -301,7 +318,18 @@ func (e *engine) checkPackage(ctx context.Context, p *Package, s Settings) {
 
 // unpack entpackt ein Paket und meldet das Ergebnis.
 func (e *engine) unpack(ctx context.Context, p *Package, passwords []string, deleteArchives bool) {
+	began := time.Now()
 	err := extractPackage(ctx, e.root, p, passwords, deleteArchives)
+	if ctx.Err() == nil {
+		code := ""
+		if err != nil {
+			code = errorCode(err)
+			if errors.Is(err, errWrongPassword) {
+				code = "password"
+			}
+		}
+		e.report("extract", err == nil, code, time.Since(began))
+	}
 	e.mu.Lock()
 	delete(e.extract, p.ID)
 	e.mu.Unlock()

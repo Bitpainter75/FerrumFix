@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -127,7 +128,19 @@ func runPlugin(log *slog.Logger) error {
 	client := newClient(guardDial(30 * time.Second))
 	svcClient := &http.Client{Timeout: 60 * time.Second, Transport: client.Transport}
 	h := buildHosters(p.Core, svcClient)
-	eng = newEngine(q, root, &resolver{h: h, order: func() []string { _, s := q.view(); return s.Services }}, client, log)
+	// Schritte gehen ins Log von FerrumNix (dort lesbar, auch ohne Zugang zum Container).
+	report := func(action string, ok bool, code string, took time.Duration) {
+		if !p.Paired() {
+			return
+		}
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			p.Core.ActionDone(ctx, action, ok, logCode(code), took)
+		}()
+	}
+	eng = newEngine(q, root, &resolver{h: h, order: func() []string { _, s := q.view(); return s.Services }, report: report}, client, log)
+	eng.report = report
 	eng.notify = func(kind string, pk *Package, vars map[string]string) {
 		v := map[string]string{"name": pk.Name}
 		for k, x := range vars {
@@ -177,6 +190,28 @@ func runPlugin(log *slog.Logger) error {
 	stop()
 	<-done
 	return err
+}
+
+// logCode macht einen Fehlercode zu einem Wort, das FerrumNix ins Log schreibt
+// ([a-z][a-z0-9._-]{0,47}).
+func logCode(code string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(code) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-' {
+			b.WriteRune(r)
+		}
+		if b.Len() >= 48 {
+			break
+		}
+	}
+	s := b.String()
+	if s != "" && (s[0] < 'a' || s[0] > 'z') {
+		s = "e" + s
+		if len(s) > 48 {
+			s = s[:48]
+		}
+	}
+	return s
 }
 
 // buildHosters legt alle Dienste an. Zugänge mit Token liegen im Kern unter der Kennung des Dienstes,
