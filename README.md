@@ -3,7 +3,7 @@
 A download manager for [FerrumNix](https://github.com/Bitpainter75/FerrumNix), running as a plugin in a container of its own next to it.
 
 - **Packages of links:** paste any text that contains links, FerrumFix picks them out and loads them into a folder of their own.
-- **Real-Debrid:** with an API token, links of the hosters Real-Debrid supports are loaded through your account. Other links are loaded directly.
+- **Real-Debrid:** with an API token entered on the settings page of the downloads, links of the hosters Real-Debrid supports are loaded through your account. Other links are loaded directly.
 - **Resume:** interrupted downloads continue where they stopped, also after a restart, if the server allows it. Failed downloads are retried.
 - **Extract:** ZIP, 7z and RAR archives, also split into parts and protected by a password, are extracted afterwards. A list of passwords is tried one after the other.
 - **Limits:** number of downloads at the same time and a speed limit.

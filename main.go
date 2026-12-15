@@ -120,7 +120,9 @@ func runPlugin(log *slog.Logger) error {
 	}
 	client := newClient(guardDial(30 * time.Second))
 	rd := &realDebrid{base: realDebridBase, client: &http.Client{Timeout: 60 * time.Second, Transport: client.Transport},
-		token: cachedSecret(p.Core, "realdebrid"), now: time.Now}
+		now: time.Now}
+	rdToken := &secretCache{core: p.Core, name: "realdebrid"}
+	rd.token = rdToken.get
 	eng = newEngine(q, root, &resolver{rd: rd}, client, log)
 	eng.notify = func(kind string, pk *Package, vars map[string]string) {
 		v := map[string]string{"name": pk.Name}
@@ -136,7 +138,7 @@ func runPlugin(log *slog.Logger) error {
 			}
 		}()
 	}
-	a = &api{q: q, eng: eng, rd: rd, audit: p.Core.Audit, coreRef: p.Core}
+	a = &api{q: q, eng: eng, rd: rd, audit: p.Core.Audit, coreRef: p.Core, setToken: rdToken.set}
 	// Die Kachel kommt gleich nach dem Start und dann bei jeder Änderung (höchstens alle 10 s), dazu
 	// über den Job tile, den der Kern regelmäßig anstößt.
 	var tileMu sync.Mutex
@@ -173,28 +175,48 @@ func runPlugin(log *slog.Logger) error {
 	return err
 }
 
-// cachedSecret liest einen Zugang aus dem Kern und hält ihn eine Minute im Speicher; fehlt er, ist
-// er leer.
-func cachedSecret(core *ferrumnix.Core, name string) func(ctx context.Context) (string, error) {
-	var mu sync.Mutex
-	var val string
-	var at time.Time
-	return func(ctx context.Context) (string, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		if !at.IsZero() && time.Since(at) < time.Minute {
-			return val, nil
-		}
-		v, err := core.Secret(ctx, name)
-		if errors.Is(err, ferrumnix.ErrNotFound) {
-			v, err = "", nil
-		}
-		if err != nil {
-			return "", retryCode("core_unreachable")
-		}
-		val, at = v, time.Now()
-		return val, nil
+// secretCache liest einen Zugang aus dem Kern und hält ihn eine Minute im Speicher; fehlt er, ist
+// er leer. Gespeichert wird er nur im Kern (verschlüsselt), nie im Plugin.
+type secretCache struct {
+	core *ferrumnix.Core
+	name string
+	mu   sync.Mutex
+	val  string
+	at   time.Time
+}
+
+func (c *secretCache) get(ctx context.Context) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.at.IsZero() && time.Since(c.at) < time.Minute {
+		return c.val, nil
 	}
+	v, err := c.core.Secret(ctx, c.name)
+	if errors.Is(err, ferrumnix.ErrNotFound) {
+		v, err = "", nil
+	}
+	if err != nil {
+		return "", retryCode("core_unreachable")
+	}
+	c.val, c.at = v, time.Now()
+	return c.val, nil
+}
+
+// set speichert den Zugang im Kern (leer: löschen).
+func (c *secretCache) set(ctx context.Context, v string) error {
+	var err error
+	if v == "" {
+		err = c.core.DeleteSecret(ctx, c.name)
+	} else {
+		err = c.core.SetSecret(ctx, c.name, v)
+	}
+	if err != nil {
+		return retryCode("core_unreachable")
+	}
+	c.mu.Lock()
+	c.val, c.at = v, time.Now()
+	c.mu.Unlock()
+	return nil
 }
 
 // publishTile meldet die Kachel der Übersicht.

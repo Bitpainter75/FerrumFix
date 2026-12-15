@@ -22,7 +22,8 @@ const T = {
     extractDefault: 'Extract archives after downloading', deleteArchives: 'Delete the archives after extracting',
     passwords: 'Passwords for archives', passwordsHint: 'One per line. They are tried one after the other when an archive asks for a password.',
     save: 'Save', saved: 'Saved',
-    rd: 'Real-Debrid', rdNone: 'No API token set. Links of supported hosters are loaded directly then, which usually does not work.', rdWhere: 'Set the token in FerrumNix under Settings, Plugins, Downloads, Details, Credentials. You find it in your Real-Debrid account under "API token".',
+    rd: 'Real-Debrid', rdNone: 'No API token yet. Without it, links of hosters are loaded directly, which usually does not work.', rdWhere: 'You find the token in your Real-Debrid account under "API token". It is checked with Real-Debrid and stored encrypted by FerrumNix; it is never shown again.',
+    rdToken: 'API token', rdSave: 'Check and save', rdRemove: 'Remove token', rdRemoveAsk: 'Remove the Real-Debrid token? Links of hosters are then loaded directly.', rdNew: 'Replace token',
     rdUser: 'Signed in as {user} ({type}), valid until {until}', rdErr: 'The token does not work: {err}',
     folderOut: 'Folder: {folder}',
     err: {
@@ -51,7 +52,8 @@ const T = {
     extractDefault: 'Archive nach dem Download entpacken', deleteArchives: 'Archive nach dem Entpacken löschen',
     passwords: 'Kennwörter für Archive', passwordsHint: 'Eines je Zeile. Sie werden nacheinander probiert, wenn ein Archiv ein Kennwort verlangt.',
     save: 'Speichern', saved: 'Gespeichert',
-    rd: 'Real-Debrid', rdNone: 'Kein API-Token hinterlegt. Links unterstützter Hoster werden dann direkt geladen, was meist nicht klappt.', rdWhere: 'Den Token trägst du in FerrumNix unter Einstellungen, Plugins, Downloads, Einzelheiten, Zugänge ein. Du findest ihn in deinem Real-Debrid-Konto unter "API token".',
+    rd: 'Real-Debrid', rdNone: 'Noch kein API-Token. Ohne ihn werden Links von Hostern direkt geladen, was meist nicht klappt.', rdWhere: 'Den Token findest du in deinem Real-Debrid-Konto unter "API token". Er wird bei Real-Debrid geprüft und von FerrumNix verschlüsselt gespeichert; angezeigt wird er nie wieder.',
+    rdToken: 'API-Token', rdSave: 'Prüfen und speichern', rdRemove: 'Token entfernen', rdRemoveAsk: 'Token von Real-Debrid entfernen? Links von Hostern werden dann direkt geladen.', rdNew: 'Token ersetzen',
     rdUser: 'Angemeldet als {user} ({type}), gültig bis {until}', rdErr: 'Der Token funktioniert nicht: {err}',
     folderOut: 'Ordner: {folder}',
     err: {
@@ -99,6 +101,8 @@ class FerrumFixDownloads extends HTMLElement {
     this.rd = null
     this.timer = null
     this.notice = ''
+    this.rdNotice = ''
+    this.rdError = ''
   }
 
   get tr() {
@@ -124,7 +128,7 @@ class FerrumFixDownloads extends HTMLElement {
     this._path = next
     this.form = null
     this.error = ''
-    this.notice = ''
+    this.notice = this.rdNotice = this.rdError = ''
     if (this.isConnected) this.load()
   }
 
@@ -308,8 +312,38 @@ class FerrumFixDownloads extends HTMLElement {
       <span class="dim ffx-small">${esc(this.t('passwordsHint'))}</span>
       <div class="ffx-actions"><button class="accent" type="submit">${esc(this.t('save'))}</button>${this.notice ? `<span class="dim">${esc(this.notice)}</span>` : ''}</div>
     </form>
-    <div class="card ffx-form"><h3>${esc(this.t('rd'))}</h3>${rd}<p class="dim ffx-small">${esc(this.t('rdWhere'))}</p></div>`
+    <form class="card ffx-form" data-rd><h3>${esc(this.t('rd'))}</h3>${rd}
+      <label>${esc(this.rd?.configured ? this.t('rdNew') : this.t('rdToken'))}<input name="token" type="password" autocomplete="off" maxlength="200" class="ffx-mono"></label>
+      <div class="ffx-actions"><button class="accent" type="submit">${esc(this.t('rdSave'))}</button>${this.rd?.configured ? `<button type="button" data-rdremove>${esc(this.t('rdRemove'))}</button>` : ''}${this.rdNotice ? `<span class="dim">${esc(this.rdNotice)}</span>` : ''}</div>
+      ${this.rdError ? `<p class="ffx-err">${esc(this.rdError)}</p>` : ''}
+      <p class="dim ffx-small">${esc(this.t('rdWhere'))}</p></form>`
     this.bind()
+    const rdForm = this.querySelector('form[data-rd]')
+    rdForm?.addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const token = new FormData(rdForm).get('token')
+      if (!String(token || '').trim()) return
+      try {
+        this.rd = await this.ferrumnix.api('PUT', '/realdebrid', { token })
+        this.rdError = ''
+        this.rdNotice = this.t('saved')
+      } catch (err) {
+        this.rdError = this.errText(err)
+        this.rdNotice = ''
+      }
+      this.render()
+    })
+    this.querySelector('[data-rdremove]')?.addEventListener('click', async () => {
+      if (!(await this.ferrumnix.confirm(this.t('rdRemoveAsk'), { danger: true }))) return
+      try {
+        await this.ferrumnix.api('DELETE', '/realdebrid')
+        this.rd = { configured: false }
+        this.rdError = this.rdNotice = ''
+      } catch (err) {
+        this.rdError = this.errText(err)
+      }
+      this.render()
+    })
   }
 
   bind() {

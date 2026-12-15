@@ -23,6 +23,8 @@ type api struct {
 	audit func(ctx context.Context, user ferrumnix.Claims, detail string) error
 	// coreRef ist der Rückkanal (für die Kachel).
 	coreRef *ferrumnix.Core
+	// setToken speichert den Token von Real-Debrid verschlüsselt im Kern (leer: löschen).
+	setToken func(ctx context.Context, token string) error
 }
 
 func (a *api) core() *ferrumnix.Core { return a.coreRef }
@@ -55,6 +57,8 @@ func (a *api) Handler() http.Handler {
 	mux.HandleFunc("POST /api/links/{id}/{action}", a.linkAction)
 	mux.HandleFunc("PUT /api/settings", a.saveSettings)
 	mux.HandleFunc("GET /api/realdebrid", a.realDebrid)
+	mux.HandleFunc("PUT /api/realdebrid", a.saveRealDebrid)
+	mux.HandleFunc("DELETE /api/realdebrid", a.removeRealDebrid)
 	return mux
 }
 
@@ -377,6 +381,48 @@ func (a *api) saveSettings(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	a.eng.wake()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+var reToken = regexp.MustCompile(`^[A-Za-z0-9_-]{8,200}$`)
+
+// saveRealDebrid prüft einen neuen Token bei Real-Debrid und speichert ihn erst dann im Kern. Der
+// Token geht nie zurück an den Browser.
+func (a *api) saveRealDebrid(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Token string `json:"token"`
+	}
+	if !decode(w, r, 4<<10, &body) {
+		return
+	}
+	tok := strings.TrimSpace(body.Token)
+	if !reToken.MatchString(tok) {
+		writeError(w, http.StatusBadRequest, "rd_bad_token")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	check := &realDebrid{base: a.rd.base, client: a.rd.client, now: a.rd.now, token: func(context.Context) (string, error) { return tok, nil }}
+	u, err := check.user(ctx)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, errorCode(err))
+		return
+	}
+	if err := a.setToken(ctx, tok); err != nil {
+		writeError(w, http.StatusBadGateway, errorCode(err))
+		return
+	}
+	a.note(r, "set Real-Debrid token")
+	a.eng.wake()
+	ferrumnix.WriteJSON(w, http.StatusOK, map[string]any{"configured": true, "user": u})
+}
+
+func (a *api) removeRealDebrid(w http.ResponseWriter, r *http.Request) {
+	if err := a.setToken(r.Context(), ""); err != nil {
+		writeError(w, http.StatusBadGateway, errorCode(err))
+		return
+	}
+	a.note(r, "removed Real-Debrid token")
 	w.WriteHeader(http.StatusNoContent)
 }
 

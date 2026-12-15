@@ -450,3 +450,33 @@ func TestSettingsValidation(t *testing.T) {
 		t.Fatal(rec.Code)
 	}
 }
+
+// Den Token nimmt die Oberfläche der Downloads an, prüft ihn bei Real-Debrid und gibt ihn dem Kern.
+func TestSaveRealDebridToken(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer gutertoken123" {
+			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`{"error":"bad_token","error_code":8}`))
+			return
+		}
+		w.Write([]byte(`{"username":"anna","type":"premium","expiration":"2027-01-01T00:00:00.000Z"}`))
+	}))
+	defer srv.Close()
+	stored := "alt"
+	rd := &realDebrid{base: srv.URL, client: http.DefaultClient, now: time.Now, token: func(context.Context) (string, error) { return stored, nil }}
+	env := newTestEnv(t, rd)
+	env.api = (&api{q: env.q, eng: env.eng, rd: rd, setToken: func(_ context.Context, v string) error { stored = v; return nil }}).Handler()
+	if rec := env.call("PUT", "/api/realdebrid", map[string]string{"token": "falschertoken"}); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "rd_bad_token") || stored != "alt" {
+		t.Fatalf("bad token: %d %s, stored %q", rec.Code, rec.Body, stored)
+	}
+	if rec := env.call("PUT", "/api/realdebrid", map[string]string{"token": "x y"}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid token: %d", rec.Code)
+	}
+	rec := env.call("PUT", "/api/realdebrid", map[string]string{"token": " gutertoken123 "})
+	if rec.Code != http.StatusOK || stored != "gutertoken123" || strings.Contains(rec.Body.String(), "gutertoken123") || !strings.Contains(rec.Body.String(), "premium") {
+		t.Fatalf("save: %d %s, stored %q", rec.Code, rec.Body, stored)
+	}
+	if rec := env.call("DELETE", "/api/realdebrid", nil); rec.Code != http.StatusNoContent || stored != "" {
+		t.Fatalf("delete: %d, stored %q", rec.Code, stored)
+	}
+}
