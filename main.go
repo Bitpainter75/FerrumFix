@@ -60,6 +60,7 @@ func manifest() ferrumnix.Manifest {
 		// Mehrere Einträge: FerrumNix zeigt sie als linke Leiste der Seite (Unterseiten).
 		Nav: []ferrumnix.NavEntry{
 			{Path: "", Label: ferrumnix.Text{"en": "Active downloads", "de": "Laufende Downloads"}, Icon: "download"},
+			{Path: "add", Label: ferrumnix.Text{"en": "Add links", "de": "Links hinzufügen"}, Icon: "plus"},
 			{Path: "done", Label: ferrumnix.Text{"en": "Finished", "de": "Abgeschlossen"}, Icon: "check"},
 			{Path: "hosters", Label: ferrumnix.Text{"en": "Hosters", "de": "Hoster"}, Icon: "key"},
 			{Path: "settings", Label: ferrumnix.Text{"en": "Settings", "de": "Einstellungen"}, Icon: "settings"},

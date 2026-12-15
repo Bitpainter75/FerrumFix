@@ -342,7 +342,7 @@ class FerrumFixDownloads extends HTMLElement {
         ${l.state === 'failed' || l.state === 'paused' ? `<button class="plain" data-link="${esc(l.id)}" data-act="retry">${esc(this.t('retry'))}</button>` : ''}
         <button class="plain" data-link="${esc(l.id)}" data-act="remove">${esc(this.t('remove'))}</button>
       </div>
-      ${l.state === 'solve' ? `<div class="ffx-small dim ffx-solvehint">${esc(this.t('solveHint'))}</div>` : ''}
+      ${l.state === 'solve' ? `<div class="ffx-small dim ffx-solvehint">${esc(this.t('solveHint'))} ${this.bookmarkletLink()}</div>` : ''}
       ${solving ? `<form class="ffx-solve" data-solve="${esc(l.id)}">
         <textarea name="text" rows="4" class="ffx-mono" placeholder="https://...">${esc(this.solveText)}</textarea>
         <div class="ffx-actions"><button class="accent" type="submit">${esc(this.t('solveApply'))}</button><button type="button" data-solvecancel>${esc(this.t('solveCancel'))}</button></div>
@@ -448,10 +448,22 @@ class FerrumFixDownloads extends HTMLElement {
       'window.open(' + JSON.stringify(target) + '+encodeURIComponent(JSON.stringify({from:location.href,links:[...s].slice(0,1000)})),"_blank")})()'
   }
 
+  // bookmarkletCard erklärt das Bookmarklet; es steht dort, wo man Links hinzufügt.
+  bookmarkletCard() {
+    return `<div class="card ffx-form"><h3>${esc(this.t('bm'))}</h3>
+      <p class="dim ffx-small">${esc(this.t('bmHint'))}</p>
+      <p>${this.bookmarkletLink()}</p>
+      <p class="dim ffx-small">${esc(this.t('bmManual'))}</p></div>`
+  }
+
+  bookmarkletLink() {
+    return `<a class="ffx-bm" href="${esc(this.bookmarklet())}" draggable="true">${esc(this.t('bmLink'))}</a>`
+  }
+
   renderAdd() {
     const f = this.form || {}
     const n = countLinks(f.text || '')
-    this.innerHTML = `${this.head(this.t('add'))}<form class="card ffx-form" data-form="add">
+    this.innerHTML = `${this.head('')}<form class="card ffx-form" data-form="add">
       <label>${esc(this.t('linksLabel'))}<textarea name="text" rows="10" class="ffx-mono" placeholder="https://...">${esc(f.text || '')}</textarea></label>
       <span class="dim ffx-small"><span data-found>${esc(this.t('found', { n }))}</span>. ${esc(this.t('linksHint'))}</span>
       <label>${esc(this.t('name'))}<input name="name" value="${esc(f.name || '')}" maxlength="200" placeholder="${esc(this.t('nameHint'))}"></label>
@@ -459,7 +471,7 @@ class FerrumFixDownloads extends HTMLElement {
       <label>${esc(this.t('password'))}<input name="password" value="${esc(f.password || '')}" maxlength="200" autocomplete="off" placeholder="${esc(this.t('passwordHint'))}"></label>
       <label class="ffx-check"><input type="checkbox" name="extract" ${f.extract ? 'checked' : ''}> ${esc(this.t('extract'))}</label>
       <div class="ffx-actions"><button class="accent" type="submit">${esc(this.t('start'))}</button></div>
-    </form>`
+    </form>${this.bookmarkletCard()}`
     this.bind()
   }
 
@@ -484,11 +496,7 @@ class FerrumFixDownloads extends HTMLElement {
   }
 
   renderHosters() {
-    this.innerHTML = `${this.head('')}${this.renderServices()}<div class="card ffx-form"><h3>${esc(this.t('bm'))}</h3>
-      <p class="dim ffx-small">${esc(this.t('bmHint'))}</p>
-      <p><a class="ffx-bm" href="${esc(this.bookmarklet())}" draggable="true" title="${esc(this.t('bmLink'))}">${esc(this.t('bmLink'))}</a></p>
-      <p class="dim ffx-small">${esc(this.t('bmManual'))}</p></div>`
-    this.querySelector('.ffx-bm')?.addEventListener('click', (e) => e.preventDefault())
+    this.innerHTML = `${this.head('')}${this.renderServices()}`
     this.bind()
     this.bindServices()
   }
@@ -608,6 +616,8 @@ class FerrumFixDownloads extends HTMLElement {
   }
 
   bind() {
+    // Nur zum Ziehen in die Lesezeichenleiste; hier angeklickt tut es nichts.
+    this.querySelectorAll('.ffx-bm').forEach((b) => b.addEventListener('click', (e) => e.preventDefault()))
     this.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => this.ferrumnix.navigate(b.dataset.go)))
     this.querySelectorAll('[data-pkg]').forEach((b) => b.addEventListener('click', () => this.packageAction(b.dataset.pkg, b.dataset.act)))
     this.querySelectorAll('[data-link]').forEach((b) => b.addEventListener('click', () => this.linkAction(b.dataset.link, b.dataset.act)))
@@ -784,7 +794,8 @@ class FerrumFixDownloads extends HTMLElement {
       ferrumfix-downloads .ffx-picks { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow: auto; }
       ferrumfix-downloads .ffx-pick { gap: 8px; }
       ferrumfix-downloads .ffx-url { overflow-wrap: anywhere; }
-      ferrumfix-downloads a.ffx-bm { display: inline-block; padding: 8px 14px; border-radius: 999px; background: var(--accent); color: var(--accent-text, #fff); text-decoration: none; font-weight: 600; cursor: grab; }
+      ferrumfix-downloads a.ffx-bm { display: inline-block; white-space: nowrap; padding: 8px 14px; border-radius: 999px; background: var(--accent); color: var(--accent-text, #fff); text-decoration: none; font-weight: 600; cursor: grab; }
+      ferrumfix-downloads .ffx-solvehint a.ffx-bm { padding: 3px 10px; margin-left: 4px; }
       ferrumfix-downloads .ffx-svcs { display: flex; flex-direction: column; }
       ferrumfix-downloads .ffx-svc { border-top: 1px solid var(--border); padding: 10px 0; display: flex; flex-direction: column; gap: 10px; }
       ferrumfix-downloads .ffx-svc:first-child { border-top: none; }
