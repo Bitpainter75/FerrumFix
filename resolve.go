@@ -239,7 +239,39 @@ func (r *resolver) resolve(ctx context.Context, link, password string) (resolved
 	if first != nil {
 		return resolved{}, first
 	}
+	if isProtector(host) {
+		return resolved{}, failCode("protected_link")
+	}
 	return resolved{URL: link, Name: nameFromURL(link), Via: "direct"}, nil
+}
+
+// protectors sind Linkschutz-Dienste: Sie verstecken die Links zu Hostern hinter einer eigenen Seite,
+// meist mit Captcha. Kennt sie keiner der eingerichteten Dienste, lassen sie sich nicht auflösen.
+var protectors = []string{"keeplinks.org", "keeplinks.co", "keeplinks.eu", "filecrypt.cc", "filecrypt.co", "linkcrypt.ws",
+	"ncrypt.in", "relink.to", "safelinking.net", "linksafe.cc", "hide.cx", "share-links.biz", "protect-lien.com",
+	"dl-protect.top", "dl-protect.link", "zt-protect.com", "multiup.org", "ouo.io", "ouo.press"}
+
+func isProtector(host string) bool {
+	for _, p := range protectors {
+		if host == p || strings.HasSuffix(host, "."+p) {
+			return true
+		}
+	}
+	return false
+}
+
+// isWebPage sagt, ob eine Antwort eine Webseite ist und keine Datei: HTML, nicht als Anhang
+// angeboten, und die Adresse endet nicht selbst auf .htm oder .html.
+func isWebPage(res *http.Response) bool {
+	mt, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
+	if mt != "text/html" && mt != "application/xhtml+xml" {
+		return false
+	}
+	if d, _, _ := mime.ParseMediaType(res.Header.Get("Content-Disposition")); d == "attachment" {
+		return false
+	}
+	p := strings.ToLower(res.Request.URL.Path)
+	return !strings.HasSuffix(p, ".html") && !strings.HasSuffix(p, ".htm")
 }
 
 func httpError(status int) error {

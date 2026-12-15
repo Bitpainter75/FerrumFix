@@ -426,3 +426,29 @@ func TestClearDone(t *testing.T) {
 		t.Fatalf("file gone: %v", err)
 	}
 }
+
+// Webseiten statt Dateien und Linkschutz-Dienste scheitern mit klarem Code, statt eine Seite zu speichern.
+func TestWebPageAndProtector(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write([]byte("<html><body>Click To Proceed</body></html>"))
+	}))
+	defer srv.Close()
+	env := newTestEnv(t, nil)
+	env.add(srv.URL+"/p16/5e62975389ea5", nil)
+	env.waitNote("package_failed:Paket")
+	pk, _ := env.q.view()
+	if l := pk[0].Links[0]; l.State != stFailed || l.Error != "web_page" {
+		t.Fatalf("link %+v", l)
+	}
+	if m, _ := filepath.Glob(filepath.Join(env.dir, "*", "*")); len(m) != 0 {
+		t.Fatalf("page saved: %v", m)
+	}
+	r := &resolver{h: newHosters()}
+	if _, err := r.resolve(context.Background(), "https://www.keeplinks.org/p16/abc", ""); errorCode(err) != "protected_link" || retryable(err) {
+		t.Fatalf("protector: %v", err)
+	}
+	// Eine Adresse auf .html darf eine Seite sein.
+	env.add(srv.URL+"/info.html", map[string]any{"name": "Seite"})
+	env.waitNote("package_done:Seite")
+}

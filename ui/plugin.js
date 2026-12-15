@@ -31,7 +31,7 @@ const T = {
     folderOut: 'Folder: {folder}',
     err: {
       offline: 'file not found (offline)', connect: 'no connection', timeout: 'timeout', interrupted: 'connection lost', incomplete: 'incomplete', bad_range: 'server could not resume',
-      blocked_address: 'address not allowed', bad_url: 'not a valid link', too_many_redirects: 'too many redirects', disk_full: 'disk full',
+      blocked_address: 'address not allowed', protected_link: 'protected link (captcha): open it in the browser and add the hoster links shown there', web_page: 'a web page, not a file: the link does not lead straight to a file', bad_url: 'not a valid link', too_many_redirects: 'too many redirects', disk_full: 'disk full',
       extract_unsafe: 'archive contains unsafe paths', extract_too_large: 'archive too large when extracted', zip_encrypted: 'encrypted ZIP not supported yet', extract_corrupt: 'archive damaged',
       extract_missing_part: 'a part of the archive is missing', no_links: 'No links found.', too_many_links: 'Too many links.', too_many_packages: 'Too many packages.', bad_settings: 'Invalid settings.',
       bad_password: 'Password too long.', too_many_passwords: 'Too many passwords.',
@@ -62,7 +62,7 @@ const T = {
     folderOut: 'Ordner: {folder}',
     err: {
       offline: 'Datei nicht gefunden (offline)', connect: 'keine Verbindung', timeout: 'Zeitüberschreitung', interrupted: 'Verbindung abgebrochen', incomplete: 'unvollständig', bad_range: 'Server kann nicht fortsetzen',
-      blocked_address: 'Adresse nicht erlaubt', bad_url: 'kein gültiger Link', too_many_redirects: 'zu viele Weiterleitungen', disk_full: 'Platte voll',
+      blocked_address: 'Adresse nicht erlaubt', protected_link: 'geschützter Link (Captcha): im Browser öffnen und die dort gezeigten Hoster-Links hier einfügen', web_page: 'Webseite statt Datei: der Link führt nicht direkt zu einer Datei', bad_url: 'kein gültiger Link', too_many_redirects: 'zu viele Weiterleitungen', disk_full: 'Platte voll',
       extract_unsafe: 'Archiv enthält unsichere Pfade', extract_too_large: 'Archiv entpackt zu groß', zip_encrypted: 'verschlüsselte ZIP noch nicht unterstützt', extract_corrupt: 'Archiv beschädigt',
       extract_missing_part: 'ein Teil des Archivs fehlt', no_links: 'Keine Links gefunden.', too_many_links: 'Zu viele Links.', too_many_packages: 'Zu viele Pakete.', bad_settings: 'Ungültige Einstellungen.',
       bad_password: 'Kennwort zu lang.', too_many_passwords: 'Zu viele Kennwörter.',

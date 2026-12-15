@@ -483,6 +483,14 @@ func (e *engine) download(ctx context.Context, t *task, p Package, l Link) error
 	default:
 		return httpError(res.StatusCode)
 	}
+	// Eine Webseite statt einer Datei (etwa ein Linkschutz-Dienst oder die Seite eines Hosters ohne
+	// Konto) wird nicht als Download gespeichert.
+	if offset == 0 && isWebPage(res) {
+		if isProtector(hostOf(res.Request.URL.String())) || isProtector(hostOf(l.URL)) {
+			return failCode("protected_link")
+		}
+		return failCode("web_page")
+	}
 	if name == "" {
 		name = safeName(nameFromDisposition(res.Header.Get("Content-Disposition")))
 		if name == "" {

@@ -68,13 +68,14 @@ func (ad *allDebrid) call(ctx context.Context, req *http.Request, token string, 
 
 func (ad *allDebrid) domains(ctx context.Context, _ credential) ([]string, error) {
 	var d struct {
-		Hosts       []string `json:"hosts"`
-		Redirectors []string `json:"redirectors"`
+		Hosts []string `json:"hosts"`
 	}
 	if err := ad.call(ctx, formReq(http.MethodGet, ad.base+"/hosts/domains", nil), "", &d); err != nil {
 		return nil, err
 	}
-	return append(d.Hosts, d.Redirectors...), nil
+	// Weiterleitungen (Linkschutz-Dienste, Ordner) gibt AllDebrid über einen eigenen Weg als Liste
+	// von Links zurück; das kann FerrumFix noch nicht, deshalb nur die Hoster.
+	return d.Hosts, nil
 }
 
 func (ad *allDebrid) unrestrict(ctx context.Context, c credential, link, password string) (resolved, error) {

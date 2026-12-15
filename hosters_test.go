@@ -75,7 +75,7 @@ func TestAllDebrid(t *testing.T) {
 	})
 	ad := &allDebrid{base: srv.URL, client: http.DefaultClient, poll: time.Millisecond}
 	c := credential{Token: "k"}
-	if d, err := ad.domains(ctx, c); err != nil || len(d) != 2 {
+	if d, err := ad.domains(ctx, c); err != nil || len(d) != 1 {
 		t.Fatalf("domains %v %v", d, err)
 	}
 	if r, err := ad.unrestrict(ctx, c, "https://h.example/x", "pw"); err != nil || r.URL != "https://cdn.example/a" || r.Name != "a.bin" || r.Size != 5 {
