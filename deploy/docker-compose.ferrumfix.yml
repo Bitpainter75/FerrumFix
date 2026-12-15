@@ -1,0 +1,34 @@
+# Das Plugin FerrumFix neben FerrumNix: Downloads von Links, direkt oder über Real-Debrid, mit
+# Fortsetzen und Entpacken. Diese Datei ergänzt die vorhandene Compose-Datei von FerrumNix, sie
+# ersetzt sie nicht.
+#
+# Starten, zusammen mit der üblichen Datei:
+#   docker compose -f docker-compose.yml -f docker-compose.ferrumfix.yml up -d
+# Im Container Manager eines Synology den Dienst unten stattdessen in das Projekt einfügen.
+#
+# Koppeln:
+#   1. Kopplungscode aus dem Log lesen (gilt 15 Minuten, ein Neustart des Plugins gibt einen neuen):
+#        docker compose -f docker-compose.yml -f docker-compose.ferrumfix.yml logs ferrumfix
+#   2. In FerrumNix unter Einstellungen, Plugins auf "Plugin hinzufügen" klicken, als Adresse
+#      http://ferrumfix:8080 eingeben, die Rechte prüfen und den Code eingeben.
+#   3. Für Real-Debrid den API-Token unter Einzelheiten, Zugänge eintragen.
+#
+# Der Ordner der Downloads ist eine Freigabe oder ein Ordner auf dem Host. Ist derselbe Ordner in
+# FerrumNix als Bereich eingebunden, erscheinen fertige Downloads dort von selbst.
+services:
+  ferrumfix:
+    image: ghcr.io/bitpainter75/ferrumfix:latest
+    container_name: ferrumfix
+    restart: unless-stopped
+    volumes:
+      # Gleicher Ort wie der Datenordner von FerrumNix (dort ./data), Unterordner plugins/ferrumfix.
+      - ./data/plugins/ferrumfix:/data
+      # Hierhin wird geladen; der Benutzer mit PUID und PGID braucht Schreibrecht.
+      - /volume1/downloads:/downloads
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: "Europe/Berlin"
+      FERRUMNIX_URL: "http://ferrumnix:8080"
+    depends_on:
+      - ferrumnix

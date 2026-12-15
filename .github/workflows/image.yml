@@ -1,0 +1,62 @@
+# Baut das Container-Abbild des Plugins FerrumFix und legt es in der GitHub Container Registry ab
+# (ghcr.io/bitpainter75/ferrumfix). Ausgelöst durch einen Tag v* oder von Hand.
+# Die Versionsnummer kommt aus der Datei VERSION; Tags: <Version> und latest. Bau zählt wie pkgrel
+# die Abbilder derselben Version (1, 2, ...): erfolgreiche Läufe dieses Workflows seit dem letzten
+# Commit, der VERSION geändert hat, plus eins.
+name: image
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Version lesen
+        id: ver
+        run: echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Bau zählen
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          since="$(gh api "repos/${{ github.repository }}/commits?path=VERSION&per_page=1" --jq '.[0].commit.committer.date')"
+          n="$(gh api "repos/${{ github.repository }}/actions/workflows/image.yml/runs?per_page=100" --jq "[.workflow_runs[] | select(.conclusion == \"success\" and .created_at >= \"${since}\")] | length")"
+          echo "rel=$(( ${n:-0} + 1 ))" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            VERSION=${{ steps.ver.outputs.version }}-${{ steps.rel.outputs.rel }}
+          tags: |
+            ghcr.io/bitpainter75/ferrumfix:${{ steps.ver.outputs.version }}
+            ghcr.io/bitpainter75/ferrumfix:latest
+          labels: |
+            org.opencontainers.image.title=FerrumFix
+            org.opencontainers.image.version=${{ steps.ver.outputs.version }}-${{ steps.rel.outputs.rel }}
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

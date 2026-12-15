@@ -1,0 +1,458 @@
+// Oberfläche von FerrumFix als Web Component <ferrumfix-downloads>. FerrumNix hängt das Element in
+// seine Seite /x/ferrumfix/... und setzt:
+//   el.ferrumnix  Bausteine des Kerns (get, post, api, confirm, ask, choose, navigate, errorText, lang)
+//   el.path       Unterpfad: "" Liste der Pakete, "add" Links hinzufügen, "settings" Einstellungen
+// Ohne Shadow DOM, damit Farben und Knöpfe von FerrumNix gelten; eigene Regeln tragen den
+// Elementnamen als Präfix.
+
+const T = {
+  en: {
+    add: 'Add links', settings: 'Settings', pauseAll: 'Pause all', resumeAll: 'Resume all', back: 'Downloads',
+    none: 'No downloads yet. Add links to start.', loading: 'Loading ...', paused: 'All downloads are paused.',
+    summary: '{active} loading, {queued} waiting', speed: '{speed}',
+    linksLabel: 'Links', linksHint: 'Paste anything that contains links, one or many, for example from a mail or a web page.', found: '{n} links found',
+    name: 'Name of the package', nameHint: 'Empty: taken from the first file', folder: 'Folder', folderHint: 'Subfolder in the download folder, empty: like the name',
+    password: 'Password', passwordHint: 'For the links (if the hoster asks) and tried first when extracting', extract: 'Extract archives afterwards', start: 'Start download',
+    pause: 'Pause', resume: 'Resume', retry: 'Try again', remove: 'Remove', extractNow: 'Extract', details: 'Files', hide: 'Hide files',
+    removeAsk: 'Remove the package {name}?', removeKeep: 'Remove, keep the files', removeDelete: 'Remove and delete the downloaded files', removeHint: 'Extracted files always stay.',
+    st: { queued: 'waiting', resolving: 'starting', downloading: 'loading', paused: 'paused', done: 'done', failed: 'failed' },
+    ex: { waiting: 'waiting to extract', running: 'extracting ...', done: 'extracted', failed: 'extracting failed', password: 'no password fits' },
+    via: { realdebrid: 'via Real-Debrid', direct: 'direct' },
+    parallel: 'Downloads at the same time', speedLimit: 'Speed limit in KB/s (0: none)', retries: 'Retries after an error',
+    extractDefault: 'Extract archives after downloading', deleteArchives: 'Delete the archives after extracting',
+    passwords: 'Passwords for archives', passwordsHint: 'One per line. They are tried one after the other when an archive asks for a password.',
+    save: 'Save', saved: 'Saved',
+    rd: 'Real-Debrid', rdNone: 'No API token set. Links of supported hosters are loaded directly then, which usually does not work.', rdWhere: 'Set the token in FerrumNix under Settings, Plugins, FerrumFix, Details, Credentials. You find it in your Real-Debrid account under "API token".',
+    rdUser: 'Signed in as {user} ({type}), valid until {until}', rdErr: 'The token does not work: {err}',
+    folderOut: 'Folder: {folder}',
+    err: {
+      offline: 'file not found (offline)', connect: 'no connection', timeout: 'timeout', interrupted: 'connection lost', incomplete: 'incomplete', bad_range: 'server could not resume',
+      blocked_address: 'address not allowed', bad_url: 'not a valid link', too_many_redirects: 'too many redirects', disk_full: 'disk full',
+      rd_bad_token: 'Real-Debrid: token invalid', rd_unavailable_file: 'Real-Debrid: file unavailable', rd_hoster_unsupported: 'Real-Debrid: hoster not supported', rd_hoster_unavailable: 'Real-Debrid: hoster unavailable right now',
+      rd_traffic_exhausted: 'Real-Debrid: traffic exhausted', rd_fair_usage_limit: 'Real-Debrid: fair usage limit', rd_connect: 'Real-Debrid: no connection', core_unreachable: 'FerrumNix not reachable',
+      extract_unsafe: 'archive contains unsafe paths', extract_too_large: 'archive too large when extracted', zip_encrypted: 'encrypted ZIP not supported yet', extract_corrupt: 'archive damaged',
+      extract_missing_part: 'a part of the archive is missing', no_links: 'No links found.', too_many_links: 'Too many links.', too_many_packages: 'Too many packages.', bad_settings: 'Invalid settings.',
+      bad_password: 'Password too long.', too_many_passwords: 'Too many passwords.',
+    },
+  },
+  de: {
+    add: 'Links hinzufügen', settings: 'Einstellungen', pauseAll: 'Alle anhalten', resumeAll: 'Alle fortsetzen', back: 'Downloads',
+    none: 'Noch keine Downloads. Füge Links hinzu, um zu beginnen.', loading: 'Wird geladen ...', paused: 'Alle Downloads sind angehalten.',
+    summary: '{active} laden, {queued} warten', speed: '{speed}',
+    linksLabel: 'Links', linksHint: 'Füge beliebigen Text mit Links ein, einen oder viele, etwa aus einer Mail oder von einer Webseite.', found: '{n} Links gefunden',
+    name: 'Name des Pakets', nameHint: 'Leer: nach der ersten Datei', folder: 'Ordner', folderHint: 'Unterordner im Download-Ordner, leer: wie der Name',
+    password: 'Kennwort', passwordHint: 'Für die Links (falls der Hoster fragt) und beim Entpacken zuerst probiert', extract: 'Archive danach entpacken', start: 'Download starten',
+    pause: 'Anhalten', resume: 'Fortsetzen', retry: 'Erneut versuchen', remove: 'Entfernen', extractNow: 'Entpacken', details: 'Dateien', hide: 'Dateien ausblenden',
+    removeAsk: 'Paket {name} entfernen?', removeKeep: 'Entfernen, Dateien behalten', removeDelete: 'Entfernen und geladene Dateien löschen', removeHint: 'Entpacktes bleibt immer.',
+    st: { queued: 'wartet', resolving: 'startet', downloading: 'lädt', paused: 'angehalten', done: 'fertig', failed: 'fehlgeschlagen' },
+    ex: { waiting: 'wartet aufs Entpacken', running: 'wird entpackt ...', done: 'entpackt', failed: 'Entpacken fehlgeschlagen', password: 'kein Kennwort passt' },
+    via: { realdebrid: 'über Real-Debrid', direct: 'direkt' },
+    parallel: 'Downloads gleichzeitig', speedLimit: 'Geschwindigkeitsgrenze in KB/s (0: keine)', retries: 'Neue Versuche nach einem Fehler',
+    extractDefault: 'Archive nach dem Download entpacken', deleteArchives: 'Archive nach dem Entpacken löschen',
+    passwords: 'Kennwörter für Archive', passwordsHint: 'Eines je Zeile. Sie werden nacheinander probiert, wenn ein Archiv ein Kennwort verlangt.',
+    save: 'Speichern', saved: 'Gespeichert',
+    rd: 'Real-Debrid', rdNone: 'Kein API-Token hinterlegt. Links unterstützter Hoster werden dann direkt geladen, was meist nicht klappt.', rdWhere: 'Den Token trägst du in FerrumNix unter Einstellungen, Plugins, FerrumFix, Einzelheiten, Zugänge ein. Du findest ihn in deinem Real-Debrid-Konto unter "API token".',
+    rdUser: 'Angemeldet als {user} ({type}), gültig bis {until}', rdErr: 'Der Token funktioniert nicht: {err}',
+    folderOut: 'Ordner: {folder}',
+    err: {
+      offline: 'Datei nicht gefunden (offline)', connect: 'keine Verbindung', timeout: 'Zeitüberschreitung', interrupted: 'Verbindung abgebrochen', incomplete: 'unvollständig', bad_range: 'Server kann nicht fortsetzen',
+      blocked_address: 'Adresse nicht erlaubt', bad_url: 'kein gültiger Link', too_many_redirects: 'zu viele Weiterleitungen', disk_full: 'Platte voll',
+      rd_bad_token: 'Real-Debrid: Token ungültig', rd_unavailable_file: 'Real-Debrid: Datei nicht verfügbar', rd_hoster_unsupported: 'Real-Debrid: Hoster nicht unterstützt', rd_hoster_unavailable: 'Real-Debrid: Hoster gerade nicht erreichbar',
+      rd_traffic_exhausted: 'Real-Debrid: Volumen aufgebraucht', rd_fair_usage_limit: 'Real-Debrid: Grenze erreicht', rd_connect: 'Real-Debrid: keine Verbindung', core_unreachable: 'FerrumNix nicht erreichbar',
+      extract_unsafe: 'Archiv enthält unsichere Pfade', extract_too_large: 'Archiv entpackt zu groß', zip_encrypted: 'verschlüsselte ZIP noch nicht unterstützt', extract_corrupt: 'Archiv beschädigt',
+      extract_missing_part: 'ein Teil des Archivs fehlt', no_links: 'Keine Links gefunden.', too_many_links: 'Zu viele Links.', too_many_packages: 'Zu viele Pakete.', bad_settings: 'Ungültige Einstellungen.',
+      bad_password: 'Kennwort zu lang.', too_many_passwords: 'Zu viele Kennwörter.',
+    },
+  },
+}
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+const linkRe = /https?:\/\/[^\s<>"'`]+/g
+
+let locale
+
+function bytes(n) {
+  if (!n) return '0 B'
+  const u = ['B', 'KB', 'MB', 'GB', 'TB']
+  let i = 0
+  while (n >= 1024 && i < u.length - 1) {
+    n /= 1024
+    i++
+  }
+  return n.toLocaleString(locale, n >= 10 || i === 0 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' ' + u[i]
+}
+
+function countLinks(text) {
+  const seen = new Set()
+  for (let m of String(text).match(linkRe) || []) seen.add(m.replace(/[.,;:!?)\]}]+$/, ''))
+  return seen.size
+}
+
+class FerrumFixDownloads extends HTMLElement {
+  constructor() {
+    super()
+    this._path = ''
+    this.state = null
+    this.error = ''
+    this.open = new Set() // aufgeklappte Pakete
+    this.form = null // Eingaben auf "add" bzw. "settings"
+    this.rd = null
+    this.timer = null
+    this.notice = ''
+  }
+
+  get tr() {
+    const lang = String(this.ferrumnix?.lang || 'en').split('-')[0]
+    return T[lang] || T.en
+  }
+
+  t(key, vars = {}) {
+    const find = (o) => key.split('.').reduce((x, k) => x?.[k], o)
+    let s = find(this.tr) ?? find(T.en) ?? key
+    for (const [k, v] of Object.entries(vars)) s = s.replaceAll('{' + k + '}', v)
+    return s
+  }
+
+  errText(err) {
+    const code = typeof err === 'string' ? err : err?.code || err?.data?.error || ''
+    return this.tr.err[code] || T.en.err[code] || (typeof err === 'string' ? err : this.ferrumnix?.errorText?.(err) || String(err?.message || err))
+  }
+
+  set path(p) {
+    const next = String(p || '').split('?')[0]
+    if (next === this._path) return
+    this._path = next
+    this.form = null
+    this.error = ''
+    this.notice = ''
+    if (this.isConnected) this.load()
+  }
+
+  get path() {
+    return this._path
+  }
+
+  connectedCallback() {
+    this.load()
+    this.timer = setInterval(() => {
+      if (!document.hidden && this._path === '') this.load(true)
+    }, 2000)
+  }
+
+  disconnectedCallback() {
+    clearInterval(this.timer)
+  }
+
+  async load(quiet = false) {
+    if (!this.ferrumnix) return
+    try {
+      this.state = await this.ferrumnix.get('/state')
+      if (!quiet) this.error = ''
+    } catch (err) {
+      this.error = this.errText(err)
+    }
+    if (this._path === 'settings' && !this.form && this.state) {
+      const s = this.state.settings
+      this.form = { ...s, passwords: (s.passwords || []).join('\n') }
+      this.loadRD()
+    }
+    if (this._path === 'add' && !this.form) this.form = { text: '', name: '', folder: '', password: '', extract: this.state?.settings?.extract ?? true }
+    // Beim Ausfüllen nicht neu zeichnen, sonst ginge die Eingabe verloren.
+    if (!quiet || this._path === '') this.render()
+  }
+
+  async loadRD() {
+    try {
+      this.rd = await this.ferrumnix.get('/realdebrid')
+    } catch (err) {
+      this.rd = { error: err?.code || 'connect' }
+    }
+    if (this._path === 'settings') this.render()
+  }
+
+  render() {
+    locale = this.ferrumnix?.lang || undefined
+    if (this._path === 'add') return this.renderAdd()
+    if (this._path === 'settings') return this.renderSettings()
+    return this.renderList()
+  }
+
+  head(title) {
+    return `${this.styles()}<div class="ffx-top"><button data-go="">${esc(this.t('back'))}</button><h2>${esc(title)}</h2></div>${this.error ? `<p class="error">${esc(this.error)}</p>` : ''}`
+  }
+
+  pkgStats(p) {
+    let size = 0, done = 0, speed = 0, failed = 0, active = 0, finished = 0, paused = 0
+    for (const l of p.links) {
+      size += l.size || 0
+      done += l.state === 'done' ? l.size || l.done : l.done
+      speed += l.speed || 0
+      if (l.state === 'failed') failed++
+      if (l.state === 'downloading' || l.state === 'resolving') active++
+      if (l.state === 'done') finished++
+      if (l.state === 'paused') paused++
+    }
+    return { size, done, speed, failed, active, finished, paused, count: p.links.length }
+  }
+
+  renderList() {
+    const st = this.state
+    if (!st) {
+      this.innerHTML = `${this.styles()}<p class="dim">${esc(this.error || this.t('loading'))}</p>`
+      return
+    }
+    const s = st.settings
+    const top = `<div class="ffx-top">
+      <button class="accent" data-go="add">${esc(this.t('add'))}</button>
+      <button data-act="toggleAll">${esc(s.paused ? this.t('resumeAll') : this.t('pauseAll'))}</button>
+      <button data-go="settings">${esc(this.t('settings'))}</button>
+      <span class="ffx-grow"></span>
+      <span class="dim">${esc(this.t('summary', { active: st.active, queued: st.queued }))}${st.speed ? ' · ' + esc(bytes(st.speed)) + '/s' : ''}</span>
+    </div>`
+    const paused = s.paused ? `<p class="ffx-warn">${esc(this.t('paused'))}</p>` : ''
+    const list = st.packages.length
+      ? st.packages.slice().reverse().map((p) => this.renderPackage(p)).join('')
+      : `<div class="card ffx-empty dim">${esc(this.t('none'))}</div>`
+    this.innerHTML = `${this.styles()}${top}${this.error ? `<p class="error">${esc(this.error)}</p>` : ''}${paused}<div class="ffx-list">${list}</div>`
+    this.bind()
+  }
+
+  renderPackage(p) {
+    const x = this.pkgStats(p)
+    const pct = x.size > 0 ? Math.min(100, Math.floor((x.done * 100) / x.size)) : x.count ? Math.floor((x.finished * 100) / x.count) : 0
+    let state = `${x.finished} / ${x.count}`
+    if (x.active) state += ' · ' + this.t('st.downloading') + (x.speed ? ' ' + bytes(x.speed) + '/s' : '')
+    if (x.failed) state += ' · ' + x.failed + ' ' + this.t('st.failed')
+    if (x.paused) state += ' · ' + this.t('st.paused')
+    if (p.extractState) state += ' · ' + this.t('ex.' + p.extractState) + (p.extractError && p.extractState === 'failed' ? ' (' + this.errText(p.extractError) + ')' : '')
+    const busy = p.links.some((l) => ['queued', 'resolving', 'downloading'].includes(l.state))
+    const lvl = (x.failed && !busy) || p.extractState === 'failed' || p.extractState === 'password' ? 'error' : pct >= 100 && !busy ? 'ok' : ''
+    const canPause = p.links.some((l) => ['queued', 'resolving', 'downloading'].includes(l.state))
+    const canResume = p.links.some((l) => l.state === 'paused')
+    const canRetry = x.failed > 0 || p.extractState === 'failed' || p.extractState === 'password'
+    const canExtract = !p.extract && x.finished === x.count && x.count > 0
+    const open = this.open.has(p.id)
+    const links = open ? `<div class="ffx-links">${p.links.map((l) => this.renderLink(l)).join('')}</div>` : ''
+    return `<div class="card ffx-pkg">
+      <div class="ffx-head"><span class="ffx-dot ${lvl}"></span><strong class="ffx-name">${esc(p.name)}</strong><span class="dim ffx-small">${esc(this.t('folderOut', { folder: p.folder }))}</span></div>
+      <div class="ffx-row"><span class="ffx-bar"><span class="${lvl}" style="width:${pct}%"></span></span><span class="ffx-pct">${pct} %</span></div>
+      <div class="ffx-small dim">${esc(state)}${x.size ? ' · ' + esc(bytes(x.done)) + ' / ' + esc(bytes(x.size)) : ''}</div>
+      <div class="ffx-actions">
+        ${canPause ? `<button data-pkg="${esc(p.id)}" data-act="pause">${esc(this.t('pause'))}</button>` : ''}
+        ${canResume ? `<button data-pkg="${esc(p.id)}" data-act="resume">${esc(this.t('resume'))}</button>` : ''}
+        ${canRetry ? `<button data-pkg="${esc(p.id)}" data-act="retry">${esc(this.t('retry'))}</button>` : ''}
+        ${canExtract ? `<button data-pkg="${esc(p.id)}" data-act="extract">${esc(this.t('extractNow'))}</button>` : ''}
+        <button data-pkg="${esc(p.id)}" data-act="details">${esc(open ? this.t('hide') : this.t('details'))}</button>
+        <span class="ffx-grow"></span>
+        <button data-pkg="${esc(p.id)}" data-act="remove">${esc(this.t('remove'))}</button>
+      </div>${links}
+    </div>`
+  }
+
+  renderLink(l) {
+    const pct = l.size > 0 ? Math.min(100, Math.floor(((l.state === 'done' ? l.size : l.done) * 100) / l.size)) : l.state === 'done' ? 100 : 0
+    const bits = [this.t('st.' + l.state)]
+    if (l.state === 'downloading' && l.speed) bits.push(bytes(l.speed) + '/s')
+    if (l.size) bits.push(bytes(l.state === 'done' ? l.size : l.done) + ' / ' + bytes(l.size))
+    if (l.via) bits.push(this.t('via.' + l.via))
+    if (l.error) bits.push(this.errText(l.error))
+    const lvl = l.state === 'failed' ? 'error' : l.state === 'done' ? 'ok' : ''
+    return `<div class="ffx-link">
+      <div class="ffx-lname" title="${esc(l.url)}">${esc(l.file || l.name || l.url)}</div>
+      <div class="ffx-row"><span class="ffx-bar"><span class="${lvl}" style="width:${pct}%"></span></span><span class="ffx-small dim">${esc(bits.join(' · '))}</span></div>
+      <div class="ffx-lact">
+        ${l.state === 'failed' || l.state === 'paused' ? `<button class="plain" data-link="${esc(l.id)}" data-act="retry">${esc(this.t('retry'))}</button>` : ''}
+        <button class="plain" data-link="${esc(l.id)}" data-act="remove">${esc(this.t('remove'))}</button>
+      </div>
+    </div>`
+  }
+
+  renderAdd() {
+    const f = this.form || {}
+    const n = countLinks(f.text || '')
+    this.innerHTML = `${this.head(this.t('add'))}<form class="card ffx-form" data-form="add">
+      <label>${esc(this.t('linksLabel'))}<textarea name="text" rows="10" class="ffx-mono" placeholder="https://...">${esc(f.text || '')}</textarea></label>
+      <span class="dim ffx-small"><span data-found>${esc(this.t('found', { n }))}</span>. ${esc(this.t('linksHint'))}</span>
+      <label>${esc(this.t('name'))}<input name="name" value="${esc(f.name || '')}" maxlength="200" placeholder="${esc(this.t('nameHint'))}"></label>
+      <label>${esc(this.t('folder'))}<input name="folder" value="${esc(f.folder || '')}" maxlength="200" placeholder="${esc(this.t('folderHint'))}"></label>
+      <label>${esc(this.t('password'))}<input name="password" value="${esc(f.password || '')}" maxlength="200" autocomplete="off" placeholder="${esc(this.t('passwordHint'))}"></label>
+      <label class="ffx-check"><input type="checkbox" name="extract" ${f.extract ? 'checked' : ''}> ${esc(this.t('extract'))}</label>
+      <div class="ffx-actions"><button class="accent" type="submit">${esc(this.t('start'))}</button></div>
+    </form>`
+    this.bind()
+  }
+
+  renderSettings() {
+    const f = this.form
+    if (!f) {
+      this.innerHTML = `${this.head(this.t('settings'))}<p class="dim">${esc(this.t('loading'))}</p>`
+      return
+    }
+    let rd = `<p class="dim">${esc(this.t('loading'))}</p>`
+    if (this.rd) {
+      if (!this.rd.configured) rd = `<p>${esc(this.t('rdNone'))}</p>`
+      else if (this.rd.error) rd = `<p class="ffx-err">${esc(this.t('rdErr', { err: this.errText(this.rd.error) }))}</p>`
+      else {
+        const u = this.rd.user || {}
+        const until = u.expiration ? new Date(u.expiration).toLocaleDateString(locale) : '?'
+        rd = `<p>${esc(this.t('rdUser', { user: u.username || '?', type: u.type || '?', until }))}</p>`
+      }
+    }
+    this.innerHTML = `${this.head(this.t('settings'))}<form class="card ffx-form" data-form="settings">
+      <label>${esc(this.t('parallel'))}<input type="number" name="parallel" min="1" max="10" value="${esc(f.parallel)}"></label>
+      <label>${esc(this.t('speedLimit'))}<input type="number" name="speedLimit" min="0" value="${esc(f.speedLimit)}"></label>
+      <label>${esc(this.t('retries'))}<input type="number" name="retries" min="0" max="20" value="${esc(f.retries)}"></label>
+      <label class="ffx-check"><input type="checkbox" name="extract" ${f.extract ? 'checked' : ''}> ${esc(this.t('extractDefault'))}</label>
+      <label class="ffx-check"><input type="checkbox" name="deleteArchives" ${f.deleteArchives ? 'checked' : ''}> ${esc(this.t('deleteArchives'))}</label>
+      <label>${esc(this.t('passwords'))}<textarea name="passwords" rows="6" class="ffx-mono" autocomplete="off">${esc(f.passwords)}</textarea></label>
+      <span class="dim ffx-small">${esc(this.t('passwordsHint'))}</span>
+      <div class="ffx-actions"><button class="accent" type="submit">${esc(this.t('save'))}</button>${this.notice ? `<span class="dim">${esc(this.notice)}</span>` : ''}</div>
+    </form>
+    <div class="card ffx-form"><h3>${esc(this.t('rd'))}</h3>${rd}<p class="dim ffx-small">${esc(this.t('rdWhere'))}</p></div>`
+    this.bind()
+  }
+
+  bind() {
+    this.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => this.ferrumnix.navigate(b.dataset.go)))
+    this.querySelectorAll('[data-pkg]').forEach((b) => b.addEventListener('click', () => this.packageAction(b.dataset.pkg, b.dataset.act)))
+    this.querySelectorAll('[data-link]').forEach((b) => b.addEventListener('click', () => this.linkAction(b.dataset.link, b.dataset.act)))
+    this.querySelector('[data-act="toggleAll"]')?.addEventListener('click', () => this.toggleAll())
+    const form = this.querySelector('form[data-form]')
+    if (!form) return
+    form.addEventListener('input', () => {
+      const d = new FormData(form)
+      if (form.dataset.form === 'add') {
+        this.form = { text: d.get('text'), name: d.get('name'), folder: d.get('folder'), password: d.get('password'), extract: d.get('extract') === 'on' }
+        const el = this.querySelector('[data-found]')
+        if (el) el.textContent = this.t('found', { n: countLinks(this.form.text) })
+      } else {
+        this.form = { ...this.form, parallel: d.get('parallel'), speedLimit: d.get('speedLimit'), retries: d.get('retries'), extract: d.get('extract') === 'on', deleteArchives: d.get('deleteArchives') === 'on', passwords: d.get('passwords') }
+      }
+    })
+    form.addEventListener('submit', (e) => {
+      e.preventDefault()
+      form.dispatchEvent(new Event('input'))
+      if (form.dataset.form === 'add') this.submitAdd()
+      else this.submitSettings()
+    })
+  }
+
+  async submitAdd() {
+    try {
+      await this.ferrumnix.post('/packages', this.form)
+      this.form = null
+      this.ferrumnix.navigate('')
+    } catch (err) {
+      this.error = this.errText(err)
+      this.render()
+    }
+  }
+
+  async submitSettings() {
+    const f = this.form
+    const body = {
+      parallel: Number(f.parallel), speedLimit: Number(f.speedLimit), retries: Number(f.retries), extract: !!f.extract, deleteArchives: !!f.deleteArchives,
+      passwords: String(f.passwords || '').split('\n').map((s) => s.replace(/\r$/, '')).filter((s) => s !== ''), paused: !!this.state?.settings?.paused,
+    }
+    try {
+      await this.ferrumnix.api('PUT', '/settings', body)
+      this.error = ''
+      this.notice = this.t('saved')
+    } catch (err) {
+      this.error = this.errText(err)
+      this.notice = ''
+    }
+    this.render()
+  }
+
+  async toggleAll() {
+    const s = { ...this.state.settings, paused: !this.state.settings.paused }
+    try {
+      await this.ferrumnix.api('PUT', '/settings', s)
+    } catch (err) {
+      this.error = this.errText(err)
+    }
+    this.load()
+  }
+
+  async packageAction(id, act) {
+    if (act === 'details') {
+      if (this.open.has(id)) this.open.delete(id)
+      else this.open.add(id)
+      return this.render()
+    }
+    let body
+    if (act === 'remove') {
+      const p = this.state.packages.find((x) => x.id === id)
+      const i = await this.ferrumnix.choose(this.t('remove'), this.t('removeAsk', { name: p?.name || '' }) + ' ' + this.t('removeHint'), [this.t('removeKeep'), this.t('removeDelete')])
+      if (i < 0) return
+      body = { deleteFiles: i === 1 }
+    }
+    try {
+      await this.ferrumnix.post(`/packages/${encodeURIComponent(id)}/${act}`, body)
+      this.error = ''
+    } catch (err) {
+      this.error = this.errText(err)
+    }
+    this.load()
+  }
+
+  async linkAction(id, act) {
+    try {
+      await this.ferrumnix.post(`/links/${encodeURIComponent(id)}/${act}`)
+      this.error = ''
+    } catch (err) {
+      this.error = this.errText(err)
+    }
+    this.load()
+  }
+
+  styles() {
+    return `<style>
+      ferrumfix-downloads { display: block; }
+      ferrumfix-downloads .ffx-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+      ferrumfix-downloads .ffx-top h2 { margin: 0 0 0 4px; font-size: 1.1rem; }
+      ferrumfix-downloads .ffx-grow { flex: 1; }
+      ferrumfix-downloads .ffx-list { display: flex; flex-direction: column; gap: 10px; max-width: 1100px; }
+      ferrumfix-downloads .ffx-pkg { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; }
+      ferrumfix-downloads .ffx-empty { padding: 24px; text-align: center; }
+      ferrumfix-downloads .ffx-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+      ferrumfix-downloads .ffx-name { overflow-wrap: anywhere; }
+      ferrumfix-downloads .ffx-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); flex: none; }
+      ferrumfix-downloads .ffx-dot.ok { background: var(--ok, #22c55e); }
+      ferrumfix-downloads .ffx-dot.error { background: var(--danger, #e5484d); }
+      ferrumfix-downloads .ffx-row { display: flex; align-items: center; gap: 10px; }
+      ferrumfix-downloads .ffx-bar { flex: 1; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; min-width: 80px; max-width: 520px; }
+      ferrumfix-downloads .ffx-bar > span { display: block; height: 100%; background: var(--accent); }
+      ferrumfix-downloads .ffx-bar > span.ok { background: var(--ok, #22c55e); }
+      ferrumfix-downloads .ffx-bar > span.error { background: var(--danger, #e5484d); }
+      ferrumfix-downloads .ffx-pct { width: 44px; text-align: right; color: var(--text-dim); font-size: 0.85rem; }
+      ferrumfix-downloads .ffx-small { font-size: 0.85rem; }
+      ferrumfix-downloads .ffx-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+      ferrumfix-downloads .ffx-links { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); padding-top: 10px; }
+      ferrumfix-downloads .ffx-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+      ferrumfix-downloads .ffx-lname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
+      ferrumfix-downloads .ffx-link .ffx-row { grid-column: 1; }
+      ferrumfix-downloads .ffx-lact { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 4px; align-items: center; }
+      ferrumfix-downloads button.plain { background: none; border: none; color: var(--text-dim); padding: 4px 6px; cursor: pointer; }
+      ferrumfix-downloads button.plain:hover { color: var(--accent); }
+      ferrumfix-downloads .ffx-form { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; max-width: 900px; margin-bottom: 12px; }
+      ferrumfix-downloads .ffx-form h3 { margin: 0; font-size: 1rem; }
+      ferrumfix-downloads .ffx-form p { margin: 0; }
+      ferrumfix-downloads .ffx-form label { display: flex; flex-direction: column; gap: 4px; }
+      ferrumfix-downloads .ffx-form label.ffx-check { flex-direction: row; align-items: center; gap: 8px; }
+      ferrumfix-downloads .ffx-form input:not([type=checkbox]) { max-width: 520px; }
+      ferrumfix-downloads .ffx-mono { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.85rem; }
+      ferrumfix-downloads .ffx-warn { color: var(--warn, #d29922); margin: 0 0 10px; }
+      ferrumfix-downloads .ffx-err { color: var(--danger, #e5484d); }
+      @media (max-width: 700px) {
+        ferrumfix-downloads .ffx-link { grid-template-columns: minmax(0, 1fr); }
+        ferrumfix-downloads .ffx-lact { grid-column: 1; grid-row: auto; justify-content: flex-end; }
+        ferrumfix-downloads .ffx-link .ffx-row { flex-wrap: wrap; }
+        ferrumfix-downloads .ffx-link .ffx-bar { flex-basis: 100%; max-width: none; }
+      }
+    </style>`
+  }
+}
+
+if (!customElements.get('ferrumfix-downloads')) customElements.define('ferrumfix-downloads', FerrumFixDownloads)
