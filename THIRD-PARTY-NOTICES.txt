@@ -17,6 +17,14 @@ the full license texts follow below.
 - golang.org/x/text v0.40.0
 - golang.org/x/time v0.16.0
 
+Programs in the container image (unchanged Alpine packages, run as separate programs, not linked):
+
+- FFmpeg (Alpine package ffmpeg): LGPL-2.1-or-later and GPL-2.0-or-later, see https://ffmpeg.org/legal.html;
+  the source of the package is available from Alpine Linux (https://pkgs.alpinelinux.org/packages?name=ffmpeg).
+
+Not included: yt-dlp (Unlicense) and Deno (MIT) are never shipped or downloaded by FerrumFix; an
+administrator may put them into the data folder of the plugin.
+
 ================================================================================
 github.com/andybalholm/brotli v1.2.2
 ================================================================================

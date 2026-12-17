@@ -27,6 +27,8 @@ type engine struct {
 	root   *os.Root // Ordner der Downloads; alle Pfade gehen durch ihn, nie heraus
 	client *http.Client
 	res    *resolver
+	// video lädt Seiten von Videoportalen und Mediatheken über yt-dlp (nil: nie).
+	video  *video
 	log    *slog.Logger
 	notify func(kind string, p *Package, vars map[string]string)
 	// report meldet einen Schritt an das Log von FerrumNix (nur Art, Ergebnis, Code, Dauer).
@@ -426,6 +428,10 @@ func partName(name string) string { return name + ".part" }
 // download lädt einen Link. Er löst ihn bei jedem Versuch neu auf: Links von Diensten wie
 // Real-Debrid gelten nur eine Weile.
 func (e *engine) download(ctx context.Context, t *task, p Package, l Link) error {
+	// Ein Link, der sich schon als Video erwiesen hat, geht gleich wieder an yt-dlp (setzt fort).
+	if l.Via == videoVia && e.video != nil {
+		return e.downloadVideo(ctx, t, p, l)
+	}
 	r, err := e.res.resolve(ctx, l.URL, p.Password)
 	if err != nil {
 		return err
@@ -485,14 +491,23 @@ func (e *engine) download(ctx context.Context, t *task, p Package, l Link) error
 	case res.StatusCode == http.StatusOK:
 		offset = 0
 		size = res.ContentLength
+	case res.StatusCode == http.StatusForbidden && r.Via == "direct" && isWebPage(res) && e.videoReady(ctx):
+		// Manche Videoportale weisen einfache Abrufe mit einer Seite ab; yt-dlp kommt dort durch.
+		res.Body.Close()
+		return e.downloadVideo(ctx, t, p, l)
 	default:
 		return httpError(res.StatusCode)
 	}
 	// Eine Webseite statt einer Datei (etwa ein Linkschutz-Dienst oder die Seite eines Hosters ohne
-	// Konto) wird nicht als Download gespeichert.
+	// Konto) wird nicht als Download gespeichert. Ist yt-dlp eingerichtet, lädt es Seiten mit Videos
+	// (Videoportale, Mediatheken); was die Dienste der Hoster auflösen, kommt nie hierher.
 	if offset == 0 && isWebPage(res) {
 		if isProtector(hostOf(res.Request.URL.String())) || isProtector(hostOf(l.URL)) {
 			return failCode("protected_link")
+		}
+		if r.Via == "direct" && e.videoReady(ctx) {
+			res.Body.Close()
+			return e.downloadVideo(ctx, t, p, l)
 		}
 		return failCode("web_page")
 	}

@@ -34,6 +34,12 @@ type testEnv struct {
 
 func newTestEnv(t *testing.T, h *hosters) *testEnv {
 	t.Helper()
+	return newTestEnvWith(t, h, nil)
+}
+
+// newTestEnvWith ruft setup vor dem Start der Planung auf (etwa um yt-dlp einzurichten).
+func newTestEnvWith(t *testing.T, h *hosters, setup func(e *engine, dir string)) *testEnv {
+	t.Helper()
 	dir := t.TempDir()
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -46,6 +52,9 @@ func newTestEnv(t *testing.T, h *hosters) *testEnv {
 	client := newClient((&net.Dialer{Timeout: 5 * time.Second}).DialContext)
 	e := newEngine(q, root, &resolver{h: h, order: func() []string { _, s := q.view(); return s.Services }}, client, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	e.retryBase = 10 * time.Millisecond
+	if setup != nil {
+		setup(e, dir)
+	}
 	env := &testEnv{t: t, dir: dir, q: q, eng: e, notes: make(chan string, 20), done: make(chan struct{})}
 	e.notify = func(kind string, p *Package, vars map[string]string) { env.notes <- kind + ":" + p.Name }
 	if h == nil {

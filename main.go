@@ -5,7 +5,10 @@
 //
 // Umgebung: FERRUMFIX_LISTEN (Vorgabe :8080), FERRUMFIX_DATA (Vorgabe /data), FERRUMFIX_DOWNLOADS
 // (Vorgabe /downloads), FERRUMNIX_URL (Adresse von FerrumNix im internen Netz, Vorgabe
-// http://ferrumnix:8080).
+// http://ferrumnix:8080), FERRUMFIX_FFMPEG (Pfad zu ffmpeg, Vorgabe aus PATH).
+//
+// Video-Downloads: liegt yt-dlp in FERRUMFIX_DATA/tools (siehe tools.go), lädt es Seiten von
+// Videoportalen und Mediatheken, die sonst als Webseite abgelehnt würden.
 package main
 
 import (
@@ -18,6 +21,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strconv"
 	"strings"
@@ -144,6 +148,15 @@ func runPlugin(log *slog.Logger) error {
 	}
 	eng = newEngine(q, root, &resolver{h: h, order: func() []string { _, s := q.view(); return s.Services }, report: report}, client, log)
 	eng.report = report
+	// Video-Downloads: yt-dlp und Deno legt der Administrator in den Ordner tools, ffmpeg steckt im Abbild.
+	tl := newTools(dir, ffmpegPath())
+	eng.video = newVideo(tl, downloads)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		defer cancel()
+		y, d, f := tl.ytdlp(ctx), tl.deno(ctx), tl.ffmpegInfo(ctx)
+		log.Info("video tools", "ytdlp", y.usable(), "ytdlp_version", y.Version, "ytdlp_error", y.Error, "deno", d.usable(), "ffmpeg", f.usable())
+	}()
 	eng.notify = func(kind string, pk *Package, vars map[string]string) {
 		v := map[string]string{"name": pk.Name}
 		for k, x := range vars {
@@ -158,7 +171,7 @@ func runPlugin(log *slog.Logger) error {
 			}
 		}()
 	}
-	a = &api{q: q, eng: eng, h: h, audit: p.Core.Audit, coreRef: p.Core}
+	a = &api{q: q, eng: eng, h: h, tools: tl, audit: p.Core.Audit, coreRef: p.Core}
 	// Die Kachel kommt gleich nach dem Start und dann bei jeder Änderung (höchstens alle 10 s), dazu
 	// über den Job tile, den der Kern regelmäßig anstößt.
 	var tileMu sync.Mutex
@@ -193,6 +206,18 @@ func runPlugin(log *slog.Logger) error {
 	stop()
 	<-done
 	return err
+}
+
+// ffmpegPath ist der Pfad zu ffmpeg: FERRUMFIX_FFMPEG, sonst aus PATH (im Abbild /usr/bin/ffmpeg).
+func ffmpegPath() string {
+	if v := os.Getenv("FERRUMFIX_FFMPEG"); v != "" {
+		return v
+	}
+	p, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		return ""
+	}
+	return p
 }
 
 // logCode macht einen Fehlercode zu einem Wort, das FerrumNix ins Log schreibt

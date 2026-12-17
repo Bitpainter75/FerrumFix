@@ -26,6 +26,10 @@ const T = {
     extractDefault: 'Extract archives after downloading', deleteArchives: 'Delete the archives after extracting',
     passwords: 'Passwords for archives', passwordsHint: 'One per line. They are tried one after the other when an archive asks for a password.',
     save: 'Save', saved: 'Saved',
+    vid: 'Videos (yt-dlp)', vidHint: 'Links to video portals and media libraries that lead to a web page instead of a file are loaded with yt-dlp, if it is in the folder below. FerrumFix never downloads yt-dlp by itself. Picture and sound are always loaded together and joined into MP4 or MKV.',
+    vidDir: 'Folder: {dir}', vidExpected: 'Expected file: {name} from the official yt-dlp releases on GitHub (also accepted as yt-dlp).', vidFound: 'found: {file}, version {version}', vidMissing: 'not found',
+    vidNotExec: 'found: {file}, but not executable', vidMakeExec: 'Allow to run', vidBroken: 'found: {file}, but it does not start (wrong file for this system? Use the musllinux file.)', vidFailed: 'found: {file}, but it reports no version',
+    vidFfmpeg: 'ffmpeg', vidFfmpegMissing: 'missing: videos with separate picture and sound cannot be joined', vidDeno: 'Deno (optional)', vidDenoMissing: 'not found: YouTube may be limited. Put deno into the same folder to use it.', vidCheck: 'Check again',
     acc: 'Accounts at hosters', accHint: 'Links are handed to the services in this order. The first one that knows the hoster loads the file; if it fails, the next one tries. Links of other sites are loaded directly. Access data is checked with the service first, stored encrypted by FerrumNix and never shown again.',
     svcNone: 'not set up', svcOk: 'Signed in as {user}', svcPremium: 'premium until {until}', svcPremiumOpen: 'premium', svcFree: 'no premium', svcErr: 'does not work: {err}',
     svcSetup: 'Set up', svcChange: 'Change', svcCancel: 'Cancel', svcToken: 'API key', svcUser: 'User name', svcPassword: 'Password', svcSave: 'Check and save', svcRemove: 'Remove',
@@ -35,7 +39,8 @@ const T = {
     folderOut: 'Folder: {folder}',
     err: {
       offline: 'file not found (offline)', connect: 'no connection', timeout: 'timeout', interrupted: 'connection lost', incomplete: 'incomplete', bad_range: 'server could not resume',
-      blocked_address: 'address not allowed', protected_link: 'protected link (captcha): open it in the browser and add the hoster links shown there', web_page: 'a web page, not a file: the link does not lead straight to a file', bad_url: 'not a valid link', too_many_redirects: 'too many redirects', disk_full: 'disk full',
+      blocked_address: 'address not allowed', protected_link: 'protected link (captcha): open it in the browser and add the hoster links shown there', web_page: 'a web page, not a file: the link does not lead straight to a file. For videos put yt-dlp into the folder tools of the plugin data, see Settings',
+      video_drm: 'video protected by DRM, cannot be loaded', video_login: 'video needs a sign-in (private or for members only)', video_geo: 'video not available in this country', video_bot: 'the portal asks for a check against bots, try again later', video_js: 'yt-dlp needs a JavaScript runtime here: put deno into the folder tools', video_format: 'no suitable format with picture and sound', video_no_audio: 'only a video without sound was available', video_no_video: 'only sound without a picture was available', video_failed: 'yt-dlp failed', video_no_file: 'yt-dlp left no file', video_ffmpeg: 'joining picture and sound failed (ffmpeg)', video_tool_missing: 'yt-dlp not found in the folder tools', video_tool_not_executable: 'yt-dlp is not executable, see Settings', video_tool_broken: 'yt-dlp does not start on this system, see Settings', video_tool_old: 'yt-dlp too old, use a current release', tool_missing: 'file not found', tool_chmod_failed: 'could not allow running the file (owner or file system)', bad_url: 'not a valid link', too_many_redirects: 'too many redirects', disk_full: 'disk full',
       extract_unsafe: 'archive contains unsafe paths', extract_too_large: 'archive too large when extracted', zip_encrypted: 'encrypted ZIP not supported yet', extract_corrupt: 'archive damaged',
       extract_missing_part: 'a part of the archive is missing', no_links: 'No links found.', too_many_links: 'Too many links.', too_many_packages: 'Too many packages.', bad_settings: 'Invalid settings.',
       bad_password: 'Password too long.', too_many_passwords: 'Too many passwords.',
@@ -61,6 +66,10 @@ const T = {
     extractDefault: 'Archive nach dem Download entpacken', deleteArchives: 'Archive nach dem Entpacken löschen',
     passwords: 'Kennwörter für Archive', passwordsHint: 'Eines je Zeile. Sie werden nacheinander probiert, wenn ein Archiv ein Kennwort verlangt.',
     save: 'Speichern', saved: 'Gespeichert',
+    vid: 'Videos (yt-dlp)', vidHint: 'Links zu Videoportalen und Mediatheken, die statt zu einer Datei zu einer Webseite führen, lädt yt-dlp, wenn es im Ordner unten liegt. FerrumFix lädt yt-dlp nie selbst herunter. Bild und Ton werden immer zusammen geladen und zu MP4 oder MKV zusammengeführt.',
+    vidDir: 'Ordner: {dir}', vidExpected: 'Erwartete Datei: {name} aus den offiziellen Releases von yt-dlp auf GitHub (auch als yt-dlp benannt).', vidFound: 'gefunden: {file}, Fassung {version}', vidMissing: 'nicht gefunden',
+    vidNotExec: 'gefunden: {file}, aber nicht ausführbar', vidMakeExec: 'Ausführen erlauben', vidBroken: 'gefunden: {file}, startet aber nicht (falsche Datei für dieses System? Die musllinux-Datei nehmen.)', vidFailed: 'gefunden: {file}, meldet aber keine Fassung',
+    vidFfmpeg: 'ffmpeg', vidFfmpegMissing: 'fehlt: Videos mit getrenntem Bild und Ton lassen sich nicht zusammenführen', vidDeno: 'Deno (freiwillig)', vidDenoMissing: 'nicht gefunden: YouTube kann eingeschränkt sein. Deno in denselben Ordner legen, um es zu nutzen.', vidCheck: 'Erneut prüfen',
     acc: 'Zugänge zu Hostern', accHint: 'Links gehen in dieser Reihenfolge an die Dienste. Der erste, der den Hoster kennt, lädt die Datei; scheitert er, versucht es der nächste. Links anderer Seiten werden direkt geladen. Zugangsdaten werden zuerst beim Dienst geprüft, von FerrumNix verschlüsselt gespeichert und nie wieder angezeigt.',
     svcNone: 'nicht eingerichtet', svcOk: 'Angemeldet als {user}', svcPremium: 'Premium bis {until}', svcPremiumOpen: 'Premium', svcFree: 'ohne Premium', svcErr: 'funktioniert nicht: {err}',
     svcSetup: 'Einrichten', svcChange: 'Ändern', svcCancel: 'Abbrechen', svcToken: 'API-Schlüssel', svcUser: 'Benutzername', svcPassword: 'Kennwort', svcSave: 'Prüfen und speichern', svcRemove: 'Entfernen',
@@ -70,7 +79,8 @@ const T = {
     folderOut: 'Ordner: {folder}',
     err: {
       offline: 'Datei nicht gefunden (offline)', connect: 'keine Verbindung', timeout: 'Zeitüberschreitung', interrupted: 'Verbindung abgebrochen', incomplete: 'unvollständig', bad_range: 'Server kann nicht fortsetzen',
-      blocked_address: 'Adresse nicht erlaubt', protected_link: 'geschützter Link (Captcha): im Browser öffnen und die dort gezeigten Hoster-Links hier einfügen', web_page: 'Webseite statt Datei: der Link führt nicht direkt zu einer Datei', bad_url: 'kein gültiger Link', too_many_redirects: 'zu viele Weiterleitungen', disk_full: 'Platte voll',
+      blocked_address: 'Adresse nicht erlaubt', protected_link: 'geschützter Link (Captcha): im Browser öffnen und die dort gezeigten Hoster-Links hier einfügen', web_page: 'Webseite statt Datei: der Link führt nicht direkt zu einer Datei. Für Videos yt-dlp in den Ordner tools der Plugin-Daten legen, siehe Einstellungen',
+      video_drm: 'Video mit DRM geschützt, lässt sich nicht laden', video_login: 'Video verlangt eine Anmeldung (privat oder nur für Mitglieder)', video_geo: 'Video in diesem Land nicht verfügbar', video_bot: 'das Portal verlangt eine Prüfung gegen Bots, später erneut versuchen', video_js: 'yt-dlp braucht hier eine JavaScript-Laufzeit: deno in den Ordner tools legen', video_format: 'kein passendes Format mit Bild und Ton', video_no_audio: 'es gab nur ein Video ohne Ton', video_no_video: 'es gab nur Ton ohne Bild', video_failed: 'yt-dlp fehlgeschlagen', video_no_file: 'yt-dlp hat keine Datei hinterlassen', video_ffmpeg: 'Zusammenführen von Bild und Ton fehlgeschlagen (ffmpeg)', video_tool_missing: 'yt-dlp im Ordner tools nicht gefunden', video_tool_not_executable: 'yt-dlp ist nicht ausführbar, siehe Einstellungen', video_tool_broken: 'yt-dlp startet auf diesem System nicht, siehe Einstellungen', video_tool_old: 'yt-dlp zu alt, eine aktuelle Fassung nehmen', tool_missing: 'Datei nicht gefunden', tool_chmod_failed: 'Ausführen ließ sich nicht erlauben (Besitzer oder Dateisystem)', bad_url: 'kein gültiger Link', too_many_redirects: 'zu viele Weiterleitungen', disk_full: 'Platte voll',
       extract_unsafe: 'Archiv enthält unsichere Pfade', extract_too_large: 'Archiv entpackt zu groß', zip_encrypted: 'verschlüsselte ZIP noch nicht unterstützt', extract_corrupt: 'Archiv beschädigt',
       extract_missing_part: 'ein Teil des Archivs fehlt', no_links: 'Keine Links gefunden.', too_many_links: 'Zu viele Links.', too_many_packages: 'Zu viele Pakete.', bad_settings: 'Ungültige Einstellungen.',
       bad_password: 'Kennwort zu lang.', too_many_passwords: 'Zu viele Kennwörter.',
@@ -174,6 +184,7 @@ class FerrumFixDownloads extends HTMLElement {
     this.form = null
     this.error = ''
     this.notice = this.svcError = this.editSvc = ''
+    this.tools = null
     if (this.isConnected) this.load()
   }
 
@@ -205,6 +216,7 @@ class FerrumFixDownloads extends HTMLElement {
       this.form = { ...s, passwords: (s.passwords || []).join('\n') }
     }
     if (this._path === 'hosters' && !this.services) this.loadServices()
+    if (this._path === 'settings' && !this.tools && !quiet) this.loadTools()
     if (this._path === 'add' && !this.form) {
       this.form = { text: this.pendingAdd, name: '', folder: '', password: '', extract: this.state?.settings?.extract ?? true }
       this.pendingAdd = ''
@@ -213,6 +225,54 @@ class FerrumFixDownloads extends HTMLElement {
     // Beim Ausfüllen nicht neu zeichnen, sonst ginge die Eingabe verloren.
     if (quiet && this.solving) return
     if (!quiet || this._path === '' || this._path === 'done') this.render()
+  }
+
+  // loadTools holt den Stand von yt-dlp, ffmpeg und Deno (Fassung erfragt der Server einmal je Datei).
+  async loadTools() {
+    this.tools = { loading: true }
+    try {
+      this.tools = await this.ferrumnix.get('/tools')
+    } catch (err) {
+      this.tools = { error: this.errText(err) }
+    }
+    if (this._path === 'settings') this.render()
+  }
+
+  toolLine(label, info, missing, name) {
+    let st
+    if (!info || !info.found) st = `<span class="ffx-warn">${esc(missing)}</span>`
+    else if (info.error === 'not_executable') st = `<span class="ffx-err">${esc(this.t('vidNotExec', { file: info.file }))}</span> <button type="button" data-toolexec="${esc(name)}">${esc(this.t('vidMakeExec'))}</button>`
+    else if (info.error === 'tool_broken') st = `<span class="ffx-err">${esc(this.t('vidBroken', { file: info.file }))}</span>`
+    else if (info.error) st = `<span class="ffx-err">${esc(this.t('vidFailed', { file: info.file }))}</span>`
+    else st = `<span>${esc(this.t('vidFound', { file: info.file, version: info.version }))}</span>`
+    return `<div class="ffx-small"><strong>${esc(label)}</strong>: ${st}</div>`
+  }
+
+  toolsCard() {
+    const v = this.tools
+    let body
+    if (!v || v.loading) body = `<p class="dim">${esc(this.t('loading'))}</p>`
+    else if (v.error) body = `<p class="ffx-err">${esc(v.error)}</p>`
+    else body = `${this.toolLine('yt-dlp', v.ytdlp, this.t('vidMissing'), 'ytdlp')}
+      ${this.toolLine(this.t('vidFfmpeg'), v.ffmpeg, this.t('vidFfmpegMissing'), '')}
+      ${this.toolLine(this.t('vidDeno'), v.deno, this.t('vidDenoMissing'), 'deno')}
+      <p class="dim ffx-small">${esc(this.t('vidDir', { dir: v.dir }))}<br>${esc(this.t('vidExpected', { name: v.expected }))}</p>`
+    return `<div class="card ffx-form" data-tools><h3>${esc(this.t('vid'))}</h3>
+      <p class="dim ffx-small">${esc(this.t('vidHint'))}</p>${body}
+      <div class="ffx-actions"><button type="button" data-toolcheck>${esc(this.t('vidCheck'))}</button></div></div>`
+  }
+
+  bindTools() {
+    this.querySelector('[data-toolcheck]')?.addEventListener('click', () => this.loadTools())
+    this.querySelectorAll('[data-toolexec]').forEach((b) => b.addEventListener('click', async () => {
+      try {
+        this.tools = await this.ferrumnix.post('/tools/' + encodeURIComponent(b.dataset.toolexec) + '/executable', {})
+        this.error = ''
+      } catch (err) {
+        this.error = this.errText(err)
+      }
+      this.render()
+    }))
   }
 
   async loadServices() {
@@ -325,7 +385,7 @@ class FerrumFixDownloads extends HTMLElement {
     const bits = [this.t('st.' + l.state)]
     if (l.state === 'downloading' && l.speed) bits.push(bytes(l.speed) + '/s')
     if (l.size) bits.push(bytes(l.state === 'done' ? l.size : l.done) + ' / ' + bytes(l.size))
-    if (l.via) bits.push(l.via === 'direct' ? this.t('viaDirect') : this.t('via', { name: SERVICES[l.via]?.name || l.via }))
+    if (l.via) bits.push(l.via === 'direct' ? this.t('viaDirect') : this.t('via', { name: l.via === 'video' ? 'yt-dlp' : SERVICES[l.via]?.name || l.via }))
     if (l.error && l.state !== 'solve') {
       let e = this.errText(l.error)
       // Direkt geladen, obwohl Konten eingerichtet sind: dann kannte keiner den Hoster.
@@ -490,9 +550,10 @@ class FerrumFixDownloads extends HTMLElement {
       <label>${esc(this.t('passwords'))}<textarea name="passwords" rows="6" class="ffx-mono" autocomplete="off">${esc(f.passwords)}</textarea></label>
       <span class="dim ffx-small">${esc(this.t('passwordsHint'))}</span>
       <div class="ffx-actions"><button class="accent" type="submit">${esc(this.t('save'))}</button>${this.notice ? `<span class="dim">${esc(this.notice)}</span>` : ''}</div>
-    </form>
+    </form>${this.toolsCard()}
 `
     this.bind()
+    this.bindTools()
   }
 
   renderHosters() {

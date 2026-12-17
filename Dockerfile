@@ -12,9 +12,11 @@ ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/ferrumfix .
 
 # su-exec: das Plugin läuft als PUID:PGID (entrypoint.sh), nie als root. tzdata: TZ wirkt.
-# ca-certificates: Downloads über https.
+# ca-certificates: Downloads über https. ffmpeg (unverändertes Paket von Alpine, eigenes Programm):
+# führt bei Video-Downloads Bild und Ton zusammen. yt-dlp ist bewusst nicht im Abbild; der
+# Administrator legt es selbst nach /data/tools (siehe tools.go).
 FROM docker.io/library/alpine:3.25
-RUN apk add --no-cache su-exec tzdata ca-certificates && mkdir -p /data /downloads
+RUN apk add --no-cache su-exec tzdata ca-certificates ffmpeg && mkdir -p /data /downloads
 COPY --from=build /out/ferrumfix /usr/local/bin/ferrumfix
 COPY entrypoint.sh /entrypoint.sh
 ENV PUID=1000 PGID=1000 FERRUMFIX_DATA=/data FERRUMFIX_DOWNLOADS=/downloads FERRUMFIX_LISTEN=:8080 FERRUMNIX_URL=http://ferrumnix:8080

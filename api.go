@@ -21,6 +21,7 @@ type api struct {
 	q     *queue
 	eng   *engine
 	h     *hosters
+	tools *tools
 	audit func(ctx context.Context, user ferrumnix.Claims, detail string) error
 	// coreRef ist der Rückkanal (für die Kachel).
 	coreRef *ferrumnix.Core
@@ -61,6 +62,8 @@ func (a *api) Handler() http.Handler {
 	mux.HandleFunc("GET /api/services", a.services)
 	mux.HandleFunc("PUT /api/services/{id}", a.saveService)
 	mux.HandleFunc("DELETE /api/services/{id}", a.removeService)
+	mux.HandleFunc("GET /api/tools", a.toolState)
+	mux.HandleFunc("POST /api/tools/{name}/executable", a.toolExecutable)
 	return mux
 }
 
@@ -283,6 +286,7 @@ func (a *api) packageAction(w http.ResponseWriter, r *http.Request) {
 		} else {
 			a.eng.removeParts(folder, files)
 		}
+		a.eng.dropWorks(ids)
 		a.note(r, "removed package")
 	default:
 		writeError(w, http.StatusNotFound, "not_found")
@@ -453,6 +457,7 @@ func (a *api) linkAction(w http.ResponseWriter, r *http.Request) {
 		if file != "" {
 			a.eng.removeParts(folder, []string{file})
 		}
+		a.eng.dropWorks([]string{id})
 	default:
 		writeError(w, http.StatusNotFound, "not_found")
 		return
@@ -637,4 +642,48 @@ func (a *api) removeService(w http.ResponseWriter, r *http.Request) {
 	h.forget()
 	a.note(r, "removed access of "+h.svc.id())
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// toolsView ist der Stand der Werkzeuge für Video-Downloads.
+type toolsView struct {
+	// Dir ist der Ordner, in den yt-dlp und Deno gehören (Pfad im Container).
+	Dir string `json:"dir"`
+	// Expected ist der Name der passenden Datei aus den Releases von yt-dlp.
+	Expected string   `json:"expected"`
+	Names    []string `json:"names"`
+	YtDlp    toolInfo `json:"ytdlp"`
+	Deno     toolInfo `json:"deno"`
+	FFmpeg   toolInfo `json:"ffmpeg"`
+}
+
+func (a *api) toolState(w http.ResponseWriter, r *http.Request) {
+	if a.tools == nil {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 100*time.Second)
+	defer cancel()
+	v := toolsView{Dir: a.tools.dir, Expected: ytdlpReleaseName(), Names: ytdlpNames,
+		YtDlp: a.tools.ytdlp(ctx), Deno: a.tools.deno(ctx), FFmpeg: a.tools.ffmpegInfo(ctx)}
+	ferrumnix.WriteJSON(w, http.StatusOK, v)
+}
+
+// toolExecutable setzt das Recht zum Ausführen für yt-dlp oder Deno, nur auf ausdrücklichen Klick.
+func (a *api) toolExecutable(w http.ResponseWriter, r *http.Request) {
+	if a.tools == nil {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	name := r.PathValue("name")
+	if err := a.tools.allowExec(r.Context(), name); err != nil {
+		code := errorCode(err)
+		status := http.StatusBadRequest
+		if code == "not_found" {
+			status = http.StatusNotFound
+		}
+		writeError(w, status, code)
+		return
+	}
+	a.note(r, "made "+name+" executable")
+	a.toolState(w, r)
 }
