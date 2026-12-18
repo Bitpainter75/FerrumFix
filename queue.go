@@ -46,7 +46,11 @@ type Link struct {
 	// Via sagt, wer den Link aufgelöst hat: direct oder realdebrid.
 	Via string `json:"via,omitempty"`
 	// File ist der Name der fertigen Datei im Ordner des Pakets.
-	File  string `json:"file,omitempty"`
+	File string `json:"file,omitempty"`
+	// Audio ist die Audiodatei neben dem Video (nur YouTube), Note der Code eines Hinweises an einem
+	// trotzdem fertigen Link.
+	Audio string `json:"audio,omitempty"`
+	Note  string `json:"note,omitempty"`
 	Tries int    `json:"tries,omitempty"`
 	// Speed in Byte je Sekunde, nur solange der Link lädt (nicht gespeichert).
 	Speed int64 `json:"speed,omitempty"`

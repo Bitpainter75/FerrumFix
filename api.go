@@ -247,6 +247,9 @@ func (a *api) packageAction(w http.ResponseWriter, r *http.Request) {
 			if l.File != "" {
 				files = append(files, l.File)
 			}
+			if l.Audio != "" {
+				files = append(files, l.Audio)
+			}
 		}
 	}
 	a.q.mu.Unlock()

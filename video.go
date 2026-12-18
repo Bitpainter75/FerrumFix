@@ -120,6 +120,7 @@ func videoArgs(work, link, ffmpeg, deno string, limitKB int) []string {
 		"-P", work, "-P", "temp:" + work, "-o", "video.%(ext)s",
 		"--progress-template", "download:FFXP %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s",
 		"--print", "before_dl:FFXINFO %(title)j",
+		"--print", "before_dl:FFXARTIST %(artist)j",
 		"--print", "after_move:FFXFILE %(filepath)j",
 		"--print", "after_move:FFXCODEC %(vcodec)s %(acodec)s",
 	}
@@ -223,6 +224,7 @@ func (e *engine) downloadVideo(ctx context.Context, t *task, p Package, l Link) 
 		if _, cur := e.q.findLink(l.ID); cur != nil {
 			cur.Via = videoVia
 			cur.State = stDownloading
+			cur.Audio, cur.Note = "", ""
 		}
 	})
 	t.done.Store(0)
@@ -267,15 +269,45 @@ func (e *engine) downloadVideo(ctx context.Context, t *task, p Package, l Link) 
 	if err != nil {
 		return err
 	}
+	// Erst die MP3 erzeugen, dann beides ablegen. Scheitert der Ton, bleibt das Video fertig und der
+	// Link trägt einen Hinweis.
+	audio, note := "", ""
+	if wantsAudio(l.URL) {
+		src := ""
+		if ffmpeg != "" {
+			src = e.bestAudio(ctx, info.path, rel, abs, l.URL, deno, limit)
+		}
+		if src != "" {
+			audio, err = e.extractAudio(ctx, ffmpeg, rel, src, res.title, res.artist)
+		}
+		if audio == "" && ctx.Err() == nil {
+			audio, err = e.extractAudio(ctx, ffmpeg, rel, file, res.title, res.artist)
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
+			note = errorCode(err)
+			e.log.Info("audio file failed", "error", note)
+		}
+	}
 	name := videoName(res.title, file, l.ID)
 	final := e.freeName(folder, name)
 	if err := e.root.Rename(path.Join(rel, file), path.Join(folder, final)); err != nil {
 		return err
 	}
+	audioFinal := ""
+	if audio != "" {
+		audioFinal = e.freeName(folder, strings.TrimSuffix(final, path.Ext(final))+path.Ext(audio))
+		if err := e.root.Rename(path.Join(rel, audio), path.Join(folder, audioFinal)); err != nil {
+			audioFinal, note = "", "video_audio_failed"
+		}
+	}
 	t.done.Store(st.Size())
 	e.q.change(func() {
 		if _, cur := e.q.findLink(l.ID); cur != nil {
 			cur.File, cur.Size = final, st.Size()
+			cur.Audio, cur.Note = audioFinal, note
 			if res.title != "" {
 				cur.Name = strings.TrimSuffix(final, path.Ext(final))
 			}
@@ -326,7 +358,9 @@ func videoName(title, file, id string) string {
 // videoRun ist das Ergebnis eines Laufs.
 type videoRun struct {
 	title string
-	file  string
+	// artist ist der Interpret, wenn das Portal einen nennt.
+	artist string
+	file   string
 	// vcodec und acodec der fertigen Datei ("none": Spur fehlt, "" unbekannt).
 	vcodec, acodec string
 }
@@ -412,6 +446,11 @@ loop:
 				if json.Unmarshal([]byte(s[8:]), &title) == nil {
 					res.title = title
 					onTitle(title)
+				}
+			case strings.HasPrefix(s, "FFXARTIST "):
+				var a string
+				if json.Unmarshal([]byte(s[10:]), &a) == nil && a != "NA" {
+					res.artist = a
 				}
 			case strings.HasPrefix(s, "FFXFILE "):
 				var f string

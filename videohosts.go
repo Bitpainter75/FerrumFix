@@ -15,9 +15,12 @@ var videoHosts = []string{
 }
 
 // isVideoHost sagt, ob ein Link zu einem bekannten Videoportal oder einer Mediathek führt.
-func isVideoHost(link string) bool {
+func isVideoHost(link string) bool { return hostIn(link, videoHosts) }
+
+// hostIn sagt, ob der Rechner eines Links in der Liste steht, auch als Unterdomain.
+func hostIn(link string, list []string) bool {
 	host := hostOf(link)
-	for _, v := range videoHosts {
+	for _, v := range list {
 		if host == v || strings.HasSuffix(host, "."+v) {
 			return true
 		}

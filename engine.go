@@ -666,7 +666,7 @@ func (e *engine) freeName(folder, name string) string {
 				continue
 			}
 			for _, l := range p.Links {
-				if l.File == n {
+				if l.File == n || l.Audio == n {
 					return true
 				}
 			}

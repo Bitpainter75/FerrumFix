@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -24,6 +25,11 @@ for a in "$@"; do
   if [ "$prev" = "-P" ]; then case "$a" in temp:*) ;; *) dir="$a";; esac; fi
   prev="$a"; url="$a"
 done
+case " $* " in
+*" sound."*)
+  case "$url" in */nosound) exit 1;; esac
+  printf 'opus' > "$dir/sound.webm"; printf 'FFXFILE "%s"\n' "$dir/sound.webm"; exit 0;;
+esac
 case "$url" in
 */drm) echo "ERROR: [generic] This video is DRM protected" >&2; exit 1;;
 */nopage) echo "ERROR: Unsupported URL: $url" >&2; exit 1;;
@@ -398,6 +404,10 @@ func TestRealYtDlp(t *testing.T) {
 	case n := <-env.notes:
 		l := env.link()
 		t.Logf("note %s, link %+v", n, l)
+		if l.Audio != "" {
+			out, err := exec.Command("ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name,duration,bit_rate:format_tags", "-of", "csv", filepath.Join(env.dir, "Paket", l.Audio)).CombinedOutput()
+			t.Logf("audio %s %v", out, err)
+		}
 		if n != "package_done:Paket" || l.Via != videoVia {
 			t.Fatal("not loaded")
 		}
