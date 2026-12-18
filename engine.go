@@ -432,8 +432,19 @@ func (e *engine) download(ctx context.Context, t *task, p Package, l Link) error
 	if l.Via == videoVia && e.video != nil {
 		return e.downloadVideo(ctx, t, p, l)
 	}
+	// Bekannte Videoportale und Mediatheken gehen an den Diensten vorbei gleich an yt-dlp.
+	videoPage := e.video != nil && isVideoPage(l.URL)
+	if videoPage && l.File == "" && e.videoReady(ctx) {
+		return e.downloadVideo(ctx, t, p, l)
+	}
 	r, err := e.res.resolve(ctx, l.URL, p.Password)
 	if err != nil {
+		if videoPage && ctx.Err() == nil {
+			// Kein Dienst liefert das Video: sagen, was mit yt-dlp ist, statt auf den Dienst zu warten.
+			if terr := toolError(e.video.tools.ytdlp(ctx)); terr != nil {
+				return terr
+			}
+		}
 		return err
 	}
 	folder := folderOf(&p)
@@ -501,7 +512,7 @@ func (e *engine) download(ctx context.Context, t *task, p Package, l Link) error
 	// Eine Webseite statt einer Datei (etwa ein Linkschutz-Dienst oder die Seite eines Hosters ohne
 	// Konto) wird nicht als Download gespeichert. Ist yt-dlp eingerichtet, lädt es Seiten mit Videos
 	// (Videoportale, Mediatheken); was die Dienste der Hoster auflösen, kommt nie hierher.
-	if offset == 0 && isWebPage(res) {
+	if offset == 0 && (isWebPage(res) || videoPage && r.Via == "direct" && isHTML(res)) {
 		if isProtector(hostOf(res.Request.URL.String())) || isProtector(hostOf(l.URL)) {
 			return failCode("protected_link")
 		}

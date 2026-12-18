@@ -59,15 +59,22 @@ func htmlServer(t *testing.T) *httptest.Server {
 	return srv
 }
 
+// putFakeYtDlp legt das Ersatzprogramm in den Ordner tools und liefert diesen.
+func putFakeYtDlp(t *testing.T, data string) string {
+	t.Helper()
+	dir := filepath.Join(data, toolsDirName)
+	os.MkdirAll(dir, 0o755)
+	if err := os.WriteFile(filepath.Join(dir, "yt-dlp"), []byte(fakeYtDlp), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 // videoEnv richtet das Ersatzprogramm (und auf Wunsch Deno) im Ordner tools ein.
 func videoEnv(t *testing.T, withDeno bool) (*testEnv, string) {
 	t.Helper()
 	data := t.TempDir()
-	tools := filepath.Join(data, toolsDirName)
-	os.MkdirAll(tools, 0o755)
-	if err := os.WriteFile(filepath.Join(tools, "yt-dlp"), []byte(fakeYtDlp), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	tools := putFakeYtDlp(t, data)
 	if withDeno {
 		os.WriteFile(filepath.Join(tools, "deno"), []byte("#!/bin/sh\necho 'deno 2.6.0 (stable)'\n"), 0o755)
 	}

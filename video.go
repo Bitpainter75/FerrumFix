@@ -17,7 +17,7 @@ import (
 )
 
 // Video-Downloads über yt-dlp: Links, die direkt geladen eine Webseite liefern (Videoportale,
-// Mediatheken), lädt yt-dlp, wenn der Administrator es in den Ordner tools gelegt hat. Ohne yt-dlp
+// Mediatheken; bekannte gleich, siehe videohosts.go), lädt yt-dlp, wenn der Administrator es in den Ordner tools gelegt hat. Ohne yt-dlp
 // bleibt alles wie bisher (Fehler web_page).
 //
 // yt-dlp läuft als Programm ohne Shell mit knapper Umgebung, ohne Konfigurationsdateien, ohne Cookies,
@@ -230,8 +230,11 @@ func (e *engine) downloadVideo(ctx context.Context, t *task, p Package, l Link) 
 	res, err := e.video.run(ctx, info.path, abs, videoArgs(abs, l.URL, ffmpeg, deno, limit), e.video.tools.workEnv, func(title string) {
 		if n := strings.TrimSuffix(videoName(title, ".x", l.ID), ".x"); title != "" && n != "" {
 			e.q.change(func() {
-				if _, cur := e.q.findLink(l.ID); cur != nil {
+				if pk, cur := e.q.findLink(l.ID); cur != nil {
 					cur.Name = n
+					if pk.AutoName {
+						pk.Name, pk.AutoName = n, false
+					}
 				}
 			})
 		}

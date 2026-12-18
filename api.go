@@ -152,8 +152,12 @@ func (a *api) add(w http.ResponseWriter, r *http.Request) {
 	if len(name) > 200 {
 		name = name[:200]
 	}
+	autoName := false
 	if name == "" {
 		name = defaultName(links)
+		// Der Titel eines einzelnen Videos wird der Name des Pakets, sobald er bekannt ist. Der Ordner
+		// heißt nach dem Portal und bleibt.
+		autoName = len(links) == 1 && isVideoPage(links[0])
 	}
 	folder := safeName(req.Folder)
 	if folder == "" {
@@ -177,9 +181,9 @@ func (a *api) add(w http.ResponseWriter, r *http.Request) {
 		if req.Extract != nil {
 			extract = *req.Extract
 		}
-		p = &Package{ID: newID(), Name: name, Folder: folder, Created: time.Now(), Password: req.Password, Extract: extract}
+		p = &Package{ID: newID(), Name: name, Folder: folder, Created: time.Now(), Password: req.Password, Extract: extract, AutoName: autoName}
 		for _, l := range links {
-			p.Links = append(p.Links, &Link{ID: newID(), URL: l, Name: safeName(nameFromURL(l)), State: stQueued})
+			p.Links = append(p.Links, &Link{ID: newID(), URL: l, Name: linkName(l), State: stQueued})
 		}
 		a.q.packages = append(a.q.packages, p)
 	})
@@ -192,9 +196,20 @@ func (a *api) add(w http.ResponseWriter, r *http.Request) {
 	ferrumnix.WriteJSON(w, http.StatusCreated, map[string]any{"id": p.ID, "links": len(links)})
 }
 
+// linkName ist der vorläufige Name eines Links, bis die Datei oder der Titel des Videos bekannt ist.
+func linkName(link string) string {
+	if isVideoPage(link) {
+		return hostOf(link)
+	}
+	return safeName(nameFromURL(link))
+}
+
 // defaultName benennt ein Paket nach dem ersten Dateinamen ohne Endung und Teilnummer, sonst nach
 // dem Rechner.
 func defaultName(links []string) string {
+	if isVideoPage(links[0]) {
+		return hostOf(links[0]) // "watch" oder eine Nummer sagt niemandem etwas
+	}
 	n := nameFromURL(links[0])
 	for _, re := range []*regexp.Regexp{rePartRar, re7zVolume} {
 		if m := re.FindStringIndex(n); m != nil {
@@ -354,7 +369,7 @@ func (a *api) solveLink(w http.ResponseWriter, r *http.Request) {
 			if u == l.URL {
 				continue // der geschützte Link selbst
 			}
-			repl = append(repl, &Link{ID: newID(), URL: u, Name: safeName(nameFromURL(u)), State: stQueued})
+			repl = append(repl, &Link{ID: newID(), URL: u, Name: linkName(u), State: stQueued})
 		}
 		if len(repl) == 0 {
 			status, code = http.StatusBadRequest, "no_links"
@@ -406,6 +421,8 @@ func (a *api) checkHosts(w http.ResponseWriter, r *http.Request) {
 		v := ""
 		if isProtector(host) {
 			v = "protector"
+		} else if isVideoHost(link) && a.eng.videoReady(ctx) {
+			v = videoVia
 		} else {
 			for _, id := range order {
 				if ok, _, _ := a.h.byID[id].supports(ctx, host); ok {

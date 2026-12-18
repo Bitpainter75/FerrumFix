@@ -430,9 +430,11 @@ class FerrumFixDownloads extends HTMLElement {
     } catch {}
     // Vorauswahl: Links, die ein eingerichteter Dienst lädt; kennt keiner einen, alle außer Linkschutz.
     const svc = this.solveData.svc
-    const known = links.filter((_, i) => svc[i] && svc[i] !== 'protector')
+    // Videoportale zählen nicht als Dienst: ein Trailer auf der Seite soll die Links daneben nicht abwählen.
+    const loads = (i) => svc[i] && svc[i] !== 'protector' && svc[i] !== 'video'
+    const known = links.some((_, i) => loads(i))
     links.forEach((x, i) => {
-      if (known.length ? svc[i] && svc[i] !== 'protector' : svc[i] !== 'protector' && !social(x)) this.solveData.sel.add(x)
+      if (known ? loads(i) : svc[i] !== 'protector' && !social(x)) this.solveData.sel.add(x)
     })
     this.render()
   }
@@ -461,7 +463,7 @@ class FerrumFixDownloads extends HTMLElement {
     const opts = waiting.map((w) => `<option value="${esc(w.l.id)}" ${d.target === w.l.id ? 'selected' : ''}>${esc(w.p.name + ': ' + w.l.url)}</option>`).join('')
     const rows = d.links.map((x, i) => {
       const s = d.svc[i]
-      const tag = s === 'protector' ? '' : s ? SERVICES[s]?.name || s : this.t('viaDirect')
+      const tag = s === 'protector' ? '' : s === 'video' ? 'yt-dlp' : s ? SERVICES[s]?.name || s : this.t('viaDirect')
       return `<label class="ffx-check ffx-pick"><input type="checkbox" data-pick="${i}" ${d.sel.has(x) ? 'checked' : ''}> <span class="ffx-mono ffx-url">${esc(x)}</span>${tag ? `<span class="dim ffx-small">${esc(tag)}</span>` : ''}</label>`
     }).join('')
     this.innerHTML = `${this.head('')}<div class="card ffx-form">

@@ -67,6 +67,8 @@ type Package struct {
 	ExtractError string    `json:"extractError,omitempty"`
 	Finished     time.Time `json:"finished,omitempty"`
 	Notified     bool      `json:"notified,omitempty"`
+	// AutoName: der Name ist nur ein Platzhalter (Rechner eines Videoportals); der Titel ersetzt ihn.
+	AutoName bool `json:"autoName,omitempty"`
 }
 
 // Settings sind die Einstellungen des Plugins.

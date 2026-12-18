@@ -263,8 +263,7 @@ func isProtector(host string) bool {
 // isWebPage sagt, ob eine Antwort eine Webseite ist und keine Datei: HTML, nicht als Anhang
 // angeboten, und die Adresse endet nicht selbst auf .htm oder .html.
 func isWebPage(res *http.Response) bool {
-	mt, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
-	if mt != "text/html" && mt != "application/xhtml+xml" {
+	if !isHTML(res) {
 		return false
 	}
 	if d, _, _ := mime.ParseMediaType(res.Header.Get("Content-Disposition")); d == "attachment" {
@@ -272,6 +271,12 @@ func isWebPage(res *http.Response) bool {
 	}
 	p := strings.ToLower(res.Request.URL.Path)
 	return !strings.HasSuffix(p, ".html") && !strings.HasSuffix(p, ".htm")
+}
+
+// isHTML sagt, ob der Server eine Webseite ausliefert, gleich wie die Adresse endet.
+func isHTML(res *http.Response) bool {
+	mt, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
+	return mt == "text/html" || mt == "application/xhtml+xml"
 }
 
 func httpError(status int) error {
