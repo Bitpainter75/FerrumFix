@@ -102,7 +102,7 @@ func (e *engine) wake() {
 func (e *engine) run(ctx context.Context) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
-	saveAt := e.now()
+	saveAt, unsaved := e.now(), false
 	var tickAt time.Time
 	for {
 		select {
@@ -130,9 +130,11 @@ func (e *engine) run(ctx context.Context) {
 		}
 		if e.now().Sub(saveAt) >= 5*time.Second {
 			saveAt = e.now()
-			if err := e.q.save(); err != nil {
-				e.log.Warn("queue not saved", "error", err)
+			err := e.q.save()
+			if err != nil && !unsaved { // einmal je Folge von Fehlschlägen
+				e.log.Warn("queue not saved, trying again", "error", err)
 			}
+			unsaved = err != nil
 		}
 	}
 }

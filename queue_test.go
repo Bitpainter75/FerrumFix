@@ -1,8 +1,10 @@
 package main
 
 import (
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 	"time"
 )
@@ -57,6 +59,48 @@ func TestPauseAllKeepsPausedLinks(t *testing.T) {
 	env.waitState("paused downloading ")
 }
 
+// Ein gescheitertes Speichern bleibt vorgemerkt, auch wenn erst das Umbenennen scheitert.
+func TestSaveRetriesAfterFailure(t *testing.T) {
+	for _, step := range []string{"write", "rename"} {
+		t.Run(step, func(t *testing.T) {
+			dir := t.TempDir()
+			q, err := openQueue(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			q.change(func() { q.packages = []*Package{{ID: "p", Name: "Paket"}} })
+			// Ein Ordner am Platz der Zwischendatei bzw. der Zieldatei lässt genau diesen Schritt scheitern.
+			block := q.path
+			if step == "write" {
+				block += ".tmp"
+			}
+			os.MkdirAll(block+"/x", 0o755)
+			if q.save() == nil {
+				t.Fatal("no error")
+			}
+			if _, err := os.Stat(q.path + ".tmp"); step == "rename" && !os.IsNotExist(err) {
+				t.Error("temporary file left behind")
+			}
+			os.RemoveAll(block)
+			if err := q.save(); err != nil {
+				t.Fatal(err)
+			}
+			again, err := openQueue(dir)
+			if err != nil || len(again.packages) != 1 {
+				t.Fatalf("change lost: %v %d", err, len(again.packages))
+			}
+			if st, _ := os.Stat(q.path); st.Mode() != fs.FileMode(0o600) {
+				t.Errorf("mode %v", st.Mode())
+			}
+			// Nichts geändert: nichts geschrieben.
+			os.Remove(q.path)
+			if q.save(); fileExists(q.path) {
+				t.Error("written without a change")
+			}
+		})
+	}
+}
+
 // Beenden zählt nicht als gescheiterter Versuch, und ein einzeln angehaltener Link bleibt angehalten.
 func TestShutdownKeepsStates(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -81,3 +125,5 @@ func TestShutdownKeepsStates(t *testing.T) {
 		t.Fatalf("tries %d", pk[1].Links[0].Tries)
 	}
 }
+
+func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }

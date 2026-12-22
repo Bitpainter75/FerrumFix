@@ -154,8 +154,9 @@ func openQueue(dir string) (*queue, error) {
 	return q, nil
 }
 
-// save schreibt den Stand, wenn sich etwas geändert hat (atomar über eine Zwischendatei).
-func (q *queue) save() error {
+// save schreibt den Stand, wenn sich etwas geändert hat (atomar über eine Zwischendatei). Scheitert
+// es, bleibt er vorgemerkt und der nächste Aufruf versucht es wieder.
+func (q *queue) save() (err error) {
 	q.mu.Lock()
 	if !q.dirty {
 		q.mu.Unlock()
@@ -164,10 +165,16 @@ func (q *queue) save() error {
 	b, err := json.MarshalIndent(queueFile{Packages: q.packages, Settings: q.settings}, "", " ")
 	q.dirty = false
 	q.mu.Unlock()
+	tmp := q.path + ".tmp"
+	defer func() {
+		if err != nil {
+			os.Remove(tmp)
+			q.change(func() {})
+		}
+	}()
 	if err != nil {
 		return err
 	}
-	tmp := q.path + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
