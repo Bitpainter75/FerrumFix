@@ -52,6 +52,10 @@ type Link struct {
 	Audio string `json:"audio,omitempty"`
 	Note  string `json:"note,omitempty"`
 	Tries int    `json:"tries,omitempty"`
+	// ETag und Modified (Last-Modified) gehören zum Anfang der Zwischendatei: fortgesetzt wird nur
+	// dieselbe Fassung. Bei früher begonnenen Downloads fehlen sie.
+	ETag     string `json:"etag,omitempty"`
+	Modified string `json:"modified,omitempty"`
 	// Speed in Byte je Sekunde, nur solange der Link lädt (nicht gespeichert).
 	Speed int64 `json:"speed,omitempty"`
 }
@@ -73,6 +77,8 @@ type Package struct {
 	Notified     bool      `json:"notified,omitempty"`
 	// AutoName: der Name ist nur ein Platzhalter (Rechner eines Videoportals); der Titel ersetzt ihn.
 	AutoName bool `json:"autoName,omitempty"`
+	// removing: wird gerade entfernt, es beginnt nichts mehr.
+	removing bool
 }
 
 // Settings sind die Einstellungen des Plugins.

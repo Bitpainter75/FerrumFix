@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -235,21 +236,12 @@ func (a *api) packageAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var ids []string
-	var folder string
-	var files []string
 	found := false
 	a.q.mu.Lock()
 	if p, _ := a.q.find(id); p != nil {
 		found = true
-		folder = folderOf(p)
 		for _, l := range p.Links {
 			ids = append(ids, l.ID)
-			if l.File != "" {
-				files = append(files, l.File)
-			}
-			if l.Audio != "" {
-				files = append(files, l.Audio)
-			}
 		}
 	}
 	a.q.mu.Unlock()
@@ -261,15 +253,6 @@ func (a *api) packageAction(w http.ResponseWriter, r *http.Request) {
 	case "pause":
 		a.eng.stopLinks(ids, "pause")
 		a.eng.wait(ids, 5*time.Second)
-		a.q.change(func() {
-			if p, _ := a.q.find(id); p != nil {
-				for _, l := range p.Links {
-					if l.State == stQueued {
-						l.State = stPaused
-					}
-				}
-			}
-		})
 	case "resume", "retry":
 		a.eng.clearRetry(ids)
 		a.q.change(func() {
@@ -292,10 +275,28 @@ func (a *api) packageAction(w http.ResponseWriter, r *http.Request) {
 			}
 		})
 	case "remove":
+		a.q.change(func() {
+			if p, _ := a.q.find(id); p != nil {
+				p.removing = true
+			}
+		})
 		a.eng.stopLinks(ids, "remove")
 		a.eng.wait(ids, 5*time.Second)
+		a.eng.stopExtract(id, 5*time.Second)
+		// Die Namen der Dateien erst jetzt: ein laufender Download kann seinen eben erst bekommen haben.
+		folder := "."
+		var files []string
 		a.q.change(func() {
-			if _, i := a.q.find(id); i >= 0 {
+			if p, i := a.q.find(id); p != nil {
+				folder = folderOf(p)
+				for _, l := range p.Links {
+					if l.File != "" {
+						files = append(files, l.File)
+					}
+					if l.Audio != "" {
+						files = append(files, l.Audio)
+					}
+				}
 				a.q.packages = append(a.q.packages[:i], a.q.packages[i+1:]...)
 			}
 		})
@@ -441,14 +442,10 @@ func (a *api) checkHosts(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) linkAction(w http.ResponseWriter, r *http.Request) {
 	id, action := r.PathValue("id"), r.PathValue("action")
-	var folder, file string
-	found := false
 	a.q.mu.Lock()
-	if p, l := a.q.findLink(id); l != nil {
-		found, folder, file = true, folderOf(p), l.File
-	}
+	_, known := a.q.findLink(id)
 	a.q.mu.Unlock()
-	if !found {
+	if known == nil {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
@@ -464,8 +461,14 @@ func (a *api) linkAction(w http.ResponseWriter, r *http.Request) {
 	case "remove":
 		a.eng.stopLinks([]string{id}, "remove")
 		a.eng.wait([]string{id}, 5*time.Second)
+		var folder, file string
 		a.q.change(func() {
 			if p, l := a.q.findLink(id); l != nil {
+				folder, file = folderOf(p), l.File
+				// War er der letzte gescheiterte, geht es mit dem Rest des Pakets weiter.
+				if l.State == stFailed && !slices.ContainsFunc(p.Links, func(x *Link) bool { return x != l && x.State == stFailed }) {
+					p.Notified = false
+				}
 				for i, x := range p.Links {
 					if x == l {
 						p.Links = append(p.Links[:i], p.Links[i+1:]...)

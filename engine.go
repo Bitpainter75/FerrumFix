@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,6 +38,8 @@ type engine struct {
 	now    func() time.Time
 	// retryBase ist die Pause vor dem ersten neuen Versuch (verdoppelt je Versuch, im Test kurz).
 	retryBase time.Duration
+	// stall: so lange darf ein Server mitten im Download schweigen.
+	stall time.Duration
 
 	limiter *rate.Limiter
 	kick    chan struct{}
@@ -45,9 +49,11 @@ type engine struct {
 	mu       sync.Mutex
 	running  map[string]*task // Link-ID
 	retryAt  map[string]time.Time
-	extract  map[string]bool // Paket-ID, wird gerade entpackt
+	extract  map[string]context.CancelFunc // Paket-ID, wird gerade entpackt
 	wg       sync.WaitGroup
 	shutdown bool
+	// saveNow: der nächste Durchgang speichert gleich (nach dem Entpacken).
+	saveNow atomic.Bool
 }
 
 // task ist ein laufender Download.
@@ -55,6 +61,8 @@ type task struct {
 	cancel context.CancelFunc
 	done   atomic.Int64 // geladene Byte insgesamt
 	speed  atomic.Int64
+	// resumed sind neue Byte nach einem Fortsetzen: erst sie zählen als Fortschritt, ein Neubeginn nicht.
+	resumed atomic.Int64
 	// stop sagt, warum abgebrochen wurde: pause, remove oder hold (die ganze Warteschlange oder das
 	// Plugin hält an, der Link wartet danach wieder).
 	stop atomic.Value
@@ -71,9 +79,9 @@ func (t *task) halt(why string) {
 const chunk = 64 << 10
 
 func newEngine(q *queue, root *os.Root, res *resolver, client *http.Client, log *slog.Logger) *engine {
-	e := &engine{q: q, root: root, res: res, client: client, log: log, now: time.Now, retryBase: 30 * time.Second,
+	e := &engine{q: q, root: root, res: res, client: client, log: log, now: time.Now, retryBase: 30 * time.Second, stall: time.Minute,
 		limiter: rate.NewLimiter(rate.Inf, chunk*4), kick: make(chan struct{}, 1),
-		running: map[string]*task{}, retryAt: map[string]time.Time{}, extract: map[string]bool{}}
+		running: map[string]*task{}, retryAt: map[string]time.Time{}, extract: map[string]context.CancelFunc{}}
 	e.notify = func(string, *Package, map[string]string) {}
 	e.report = func(string, bool, string, time.Duration) {}
 	_, s := q.view()
@@ -100,6 +108,7 @@ func (e *engine) wake() {
 
 // run plant, bis ctx endet, und wartet dann auf laufende Downloads und das Entpacken.
 func (e *engine) run(ctx context.Context) {
+	e.cleanLeftovers()
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	saveAt, unsaved := e.now(), false
@@ -128,7 +137,7 @@ func (e *engine) run(ctx context.Context) {
 			tickAt = e.now()
 			e.onTick()
 		}
-		if e.now().Sub(saveAt) >= 5*time.Second {
+		if e.saveNow.Swap(false) || e.now().Sub(saveAt) >= 5*time.Second {
 			saveAt = e.now()
 			err := e.q.save()
 			if err != nil && !unsaved { // einmal je Folge von Fehlschlägen
@@ -176,6 +185,9 @@ func (e *engine) schedule(ctx context.Context) {
 	now := e.now()
 	free := s.Parallel - len(e.running)
 	for _, p := range e.q.packages {
+		if p.removing {
+			continue
+		}
 		for _, l := range p.Links {
 			if free <= 0 || s.Paused {
 				break
@@ -244,7 +256,7 @@ func (e *engine) finish(t *task, id string, err error) {
 		// Sperren nie verschachtelt in der Reihenfolge q.mu, e.mu (schedule nimmt erst e.mu).
 		tries := 0
 		e.q.mu.Lock()
-		if _, l := e.q.findLink(id); l != nil {
+		if _, l := e.q.findLink(id); l != nil && t.resumed.Load() < chunk {
 			tries = l.Tries
 		}
 		e.q.mu.Unlock()
@@ -257,6 +269,7 @@ func (e *engine) finish(t *task, id string, err error) {
 		if l == nil {
 			return // inzwischen entfernt
 		}
+		stop, _ := t.stop.Load().(string) // unter der Sperre, siehe stopLinks
 		l.Done = t.done.Load()
 		l.Speed = 0
 		switch {
@@ -274,6 +287,9 @@ func (e *engine) finish(t *task, id string, err error) {
 				e.notify("link_solve", pk, nil)
 			}
 		default:
+			if t.resumed.Load() >= chunk {
+				l.Tries = 0 // es ging voran: nur vergebliche Versuche in Folge zählen
+			}
 			l.Tries++
 			l.Error = errorCode(err)
 			if retryable(err) && l.Tries <= e.q.settings.Retries {
@@ -289,7 +305,7 @@ func (e *engine) finish(t *task, id string, err error) {
 // checkPackage meldet ein fertiges oder gescheitertes Paket und startet das Entpacken (unter beiden
 // Sperren).
 func (e *engine) checkPackage(ctx context.Context, p *Package, s Settings) {
-	if len(p.Links) == 0 || p.Notified || e.extract[p.ID] {
+	if len(p.Links) == 0 || p.Notified || e.extract[p.ID] != nil {
 		return
 	}
 	done, failed := 0, 0
@@ -313,7 +329,8 @@ func (e *engine) checkPackage(ctx context.Context, p *Package, s Settings) {
 		if len(findArchives(p.Links)) > 0 {
 			p.ExtractState = exRunning
 			e.q.dirty = true
-			e.extract[p.ID] = true
+			xctx, cancel := context.WithCancel(ctx)
+			e.extract[p.ID] = cancel
 			pkg := *p
 			pkg.Links = append([]*Link(nil), p.Links...)
 			pw := append([]string(nil), s.Passwords...)
@@ -321,7 +338,8 @@ func (e *engine) checkPackage(ctx context.Context, p *Package, s Settings) {
 			e.wg.Add(1)
 			go func() {
 				defer e.wg.Done()
-				e.unpack(ctx, &pkg, pw, del)
+				defer cancel()
+				e.unpack(xctx, &pkg, pw, del)
 			}()
 			return
 		}
@@ -352,7 +370,8 @@ func (e *engine) unpack(ctx context.Context, p *Package, passwords []string, del
 	kind := "package_done"
 	e.q.change(func() {
 		cur, _ := e.q.find(p.ID)
-		if cur == nil {
+		if cur == nil || cur.removing {
+			kind = "" // inzwischen entfernt
 			return
 		}
 		switch {
@@ -379,18 +398,43 @@ func (e *engine) unpack(ctx context.Context, p *Package, passwords []string, del
 	if kind != "" {
 		e.notify(kind, p, nil)
 	}
+	// Gleich speichern: nach einem harten Ende würde sonst noch einmal entpackt.
+	e.saveNow.Store(true)
 	e.wake()
 }
 
-// stopLinks bricht laufende Downloads ab (why: pause oder remove).
+// stopLinks bricht laufende Downloads ab (why: pause, remove oder hold). Bei pause und remove werden
+// wartende Links im selben Schritt angehalten, sonst rückten sie auf die frei werdenden Plätze nach.
 func (e *engine) stopLinks(ids []string, why string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	e.q.mu.Lock()
+	defer e.q.mu.Unlock()
 	for _, id := range ids {
+		if _, l := e.q.findLink(id); l != nil && why != "hold" && l.State == stQueued {
+			l.State = stPaused
+			e.q.dirty = true
+		}
 		if t := e.running[id]; t != nil {
 			t.halt(why)
 		}
 		delete(e.retryAt, id)
+	}
+}
+
+// stopExtract bricht das Entpacken eines Pakets ab und wartet auf das Ende (höchstens d).
+func (e *engine) stopExtract(id string, d time.Duration) {
+	for end := time.Now().Add(d); ; time.Sleep(20 * time.Millisecond) {
+		e.mu.Lock()
+		cancel := e.extract[id]
+		e.mu.Unlock()
+		if cancel == nil {
+			return
+		}
+		cancel()
+		if time.Now().After(end) {
+			return
+		}
 	}
 }
 
@@ -468,13 +512,20 @@ func (e *engine) download(ctx context.Context, t *task, p Package, l Link) error
 			offset = st.Size()
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, r.URL, nil)
+	rctx, stopReq := context.WithCancel(ctx)
+	defer stopReq()
+	req, err := http.NewRequestWithContext(rctx, http.MethodGet, r.URL, nil)
 	if err != nil {
 		return failCode("bad_url")
 	}
 	req.Header.Set("User-Agent", "FerrumFix/"+version)
 	if offset > 0 {
 		req.Header.Set("Range", "bytes="+strconv.FormatInt(offset, 10)+"-")
+		// Nur dieselbe Fassung fortsetzen, sonst schickt der Server die ganze Datei. Bei Diensten nicht:
+		// dort kommt derselbe Inhalt oft von einem anderen Rechner mit eigenen Angaben.
+		if v := cmp.Or(l.ETag, l.Modified); v != "" && r.Via == "direct" {
+			req.Header.Set("If-Range", v)
+		}
 	}
 	res, err := e.client.Do(req)
 	if err != nil {
@@ -498,15 +549,20 @@ func (e *engine) download(ctx context.Context, t *task, p Package, l Link) error
 		if !ok || start != offset {
 			return retryCode("bad_range")
 		}
+		if l.Size > 0 && total > 0 && total != l.Size || r.Via == "direct" && otherVersion(l, res) {
+			res.Body.Close()
+			return e.startOver(ctx, t, p, l, folder, name)
+		}
 		size = total
 	case res.StatusCode == http.StatusRequestedRangeNotSatisfiable && offset > 0:
 		// Die Zwischendatei ist schon vollständig (Abbruch genau beim Umbenennen).
 		_, total, ok := contentRange(res.Header.Get("Content-Range"))
-		if ok && total == offset {
+		if ok && total == offset && (l.Size <= 0 || l.Size == total) {
 			return e.complete(folder, name, offset, t)
 		}
-		offset = 0
-		return retryCode("bad_range")
+		// Sie ist größer als die Datei oder gehört zu einer anderen Fassung.
+		res.Body.Close()
+		return e.startOver(ctx, t, p, l, folder, name)
 	case res.StatusCode == http.StatusOK:
 		offset = 0
 		size = res.ContentLength
@@ -559,20 +615,18 @@ func (e *engine) download(ctx context.Context, t *task, p Package, l Link) error
 			}
 		})
 	}
-	if size > 0 {
-		e.q.change(func() {
-			if _, cur := e.q.findLink(l.ID); cur != nil {
-				cur.Size = size
-				cur.State = stDownloading
+	etag, modified := versionOf(res)
+	e.q.change(func() {
+		if _, cur := e.q.findLink(l.ID); cur != nil {
+			cur.State = stDownloading
+			if size > 0 || offset == 0 {
+				cur.Size = max(size, 0)
 			}
-		})
-	} else {
-		e.q.change(func() {
-			if _, cur := e.q.findLink(l.ID); cur != nil {
-				cur.State = stDownloading
+			if offset == 0 || cur.ETag == "" && cur.Modified == "" {
+				cur.ETag, cur.Modified = etag, modified
 			}
-		})
-	}
+		}
+	})
 	flags := os.O_WRONLY | os.O_CREATE
 	if offset > 0 {
 		flags |= os.O_APPEND
@@ -584,7 +638,11 @@ func (e *engine) download(ctx context.Context, t *task, p Package, l Link) error
 		return err
 	}
 	t.done.Store(offset)
-	err = e.copy(ctx, t, f, res.Body)
+	body := &idleReader{r: res.Body, max: e.stall, cancel: stopReq}
+	err = e.copy(ctx, t, f, body)
+	if offset > 0 {
+		t.resumed.Store(t.done.Load() - offset)
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -593,6 +651,9 @@ func (e *engine) download(ctx context.Context, t *task, p Package, l Link) error
 			return ctx.Err()
 		}
 		if errors.Is(err, errReadBody) {
+			if body.late.Load() {
+				return retryCode("timeout")
+			}
 			return retryCode("interrupted")
 		}
 		return err
@@ -602,6 +663,51 @@ func (e *engine) download(ctx context.Context, t *task, p Package, l Link) error
 		return retryCode("incomplete")
 	}
 	return e.complete(folder, name, got, t)
+}
+
+// startOver verwirft die Zwischendatei und lädt noch im selben Versuch von vorn.
+func (e *engine) startOver(ctx context.Context, t *task, p Package, l Link, folder, name string) error {
+	if err := e.root.Remove(path.Join(folder, partName(name))); err != nil {
+		return err
+	}
+	return e.download(ctx, t, p, l)
+}
+
+// versionOf liefert, woran sich die Fassung einer Datei erkennen lässt: ein starkes ETag und
+// Last-Modified. Das ETag einer unterwegs gepackten Antwort gilt nicht für die Datei selbst.
+func versionOf(res *http.Response) (etag, modified string) {
+	if e := res.Header.Get("ETag"); strings.HasPrefix(e, `"`) && !res.Uncompressed {
+		etag = e
+	}
+	return etag, res.Header.Get("Last-Modified")
+}
+
+// otherVersion sagt, ob eine Teilantwort zu einer anderen Fassung gehört als der Anfang (für Server,
+// die If-Range übergehen).
+func otherVersion(l Link, res *http.Response) bool {
+	etag, modified := versionOf(res)
+	if l.ETag != "" && etag != "" {
+		return l.ETag != etag
+	}
+	return l.Modified != "" && modified != "" && l.Modified != modified
+}
+
+// idleReader bricht ab, wenn der Server so lange kein Byte schickt. Gemessen wird nur beim Lesen, eine
+// Geschwindigkeitsgrenze zählt also nicht.
+type idleReader struct {
+	r      io.Reader
+	max    time.Duration
+	cancel context.CancelFunc
+	late   atomic.Bool
+}
+
+func (i *idleReader) Read(p []byte) (int, error) {
+	timer := time.AfterFunc(i.max, func() {
+		i.late.Store(true)
+		i.cancel()
+	})
+	defer timer.Stop()
+	return i.r.Read(p)
 }
 
 // complete benennt die Zwischendatei um.
@@ -730,6 +836,64 @@ func contentRange(h string) (start, total int64, ok bool) {
 		return 0, 0, false
 	}
 	return start, total, true
+}
+
+// reLeftover sind die Zwischenordner des Entpackens (siehe extractArchive), reID eine Kennung (newID).
+var (
+	reLeftover = regexp.MustCompile(`^\.ferrumfix-extract-[0-9a-f]{16}$`)
+	reID       = regexp.MustCompile(`^[0-9a-f]{16}$`)
+)
+
+// cleanLeftovers entfernt beim Start, was ein hartes Ende liegen ließ: Zwischenordner des Entpackens
+// in den Ordnern der Pakete und Arbeitsordner von Videos, deren Link nicht mehr wartet. Gelöscht werden
+// nur echte Ordner mit genau diesen Namen.
+func (e *engine) cleanLeftovers() {
+	dirs := func(dir string) []string {
+		entries, _ := fs.ReadDir(e.root.FS(), dir)
+		var out []string
+		for _, en := range entries {
+			if en.IsDir() {
+				out = append(out, en.Name())
+			}
+		}
+		return out
+	}
+	open := map[string]bool{}
+	e.q.mu.Lock()
+	for _, p := range e.q.packages {
+		for _, l := range p.Links {
+			open[l.ID] = l.State != stDone
+		}
+	}
+	e.q.mu.Unlock()
+	n := 0
+	drop := func(p string) {
+		if err := e.root.RemoveAll(p); err == nil {
+			n++
+		}
+	}
+	for _, d := range dirs(".") {
+		switch {
+		case reLeftover.MatchString(d):
+			drop(d)
+		case d == videoWorkDir:
+			for _, id := range dirs(d) {
+				if reID.MatchString(id) && !open[id] {
+					drop(path.Join(d, id))
+				}
+			}
+			e.root.Remove(d) // nur, wenn leer
+		default:
+			for _, x := range dirs(d) {
+				if reLeftover.MatchString(x) {
+					drop(path.Join(d, x))
+				}
+			}
+		}
+	}
+	if n > 0 {
+		e.log.Info("leftover work folders removed", "count", n)
+	}
 }
 
 // removeParts löscht die Zwischendateien entfernter Links.
