@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"io/fs"
 	"os"
@@ -13,14 +14,15 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/bodgit/sevenzip"
+	"github.com/Bitpainter75/FerrumFix/sevenguard"
 	"github.com/nwaples/rardecode/v2"
 )
 
 // Entpacken nach dem Download, in reinem Go: ZIP, 7z (auch mehrteilig .7z.001, mit Kennwort) und RAR
 // (auch mehrteilig .partN.rar und .r00, RAR5, mit Kennwort). Jedes Archiv wird erst in einen
-// Zwischenordner im Ordner des Pakets entpackt und erst bei Erfolg an seinen Platz gelegt: ein
-// falsches Kennwort oder ein Abbruch hinterlässt nichts. Probiert werden ohne Kennwort, das Kennwort
+// Zwischenordner im Ordner des Pakets entpackt. Erst wenn alle Archive des Pakets geklappt haben, kommt
+// der Inhalt an seinen Platz, und erst danach werden Archive gelöscht: ein falsches Kennwort, ein
+// kaputtes Archiv oder ein Abbruch hinterlässt nichts, der nächste Versuch beginnt von vorn. Probiert werden ohne Kennwort, das Kennwort
 // des Pakets und dann die Liste aus den Einstellungen.
 
 var (
@@ -115,21 +117,39 @@ func extractPackage(ctx context.Context, root *os.Root, p *Package, passwords []
 			tries = append(tries, pw)
 		}
 	}
-	for _, a := range findArchives(p.Links) {
-		if err := extractArchive(ctx, root, folder, a, tries); err != nil {
+	archives := findArchives(p.Links)
+	var done []*sink
+	defer func() {
+		for _, out := range done {
+			root.RemoveAll(out.dir)
+		}
+	}()
+	for _, a := range archives {
+		out, err := extractArchive(ctx, root, folder, a, tries)
+		if err != nil {
 			return err
 		}
-		if deleteArchives {
-			for _, v := range a.volumes {
-				root.Remove(path.Join(folder, v))
-			}
+		done = append(done, out)
+	}
+	if err := moveUp(root, done, folder); err != nil {
+		return err
+	}
+	if !deleteArchives {
+		return nil
+	}
+	for i, a := range archives {
+		if done[i].unverified {
+			continue
+		}
+		for _, v := range a.volumes {
+			root.Remove(path.Join(folder, v))
 		}
 	}
 	return nil
 }
 
-// extractArchive probiert die Kennwörter der Reihe nach.
-func extractArchive(ctx context.Context, root *os.Root, folder string, a archive, tries []string) error {
+// extractArchive probiert die Kennwörter der Reihe nach und liefert den gefüllten Zwischenordner.
+func extractArchive(ctx context.Context, root *os.Root, folder string, a archive, tries []string) (*sink, error) {
 	var packed int64
 	for _, v := range a.volumes {
 		if st, err := root.Stat(path.Join(folder, v)); err == nil {
@@ -141,44 +161,52 @@ func extractArchive(ctx context.Context, root *os.Root, folder string, a archive
 	encrypted := false
 	for _, pw := range tries {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return nil, ctx.Err()
 		}
 		tmp := path.Join(folder, ".ferrumfix-extract-"+newID())
 		if err := root.Mkdir(tmp, 0o755); err != nil {
-			return err
+			return nil, err
 		}
 		out := &sink{root: root, dir: tmp, limit: limit}
-		var err error
-		switch a.kind {
-		case "zip":
-			err = unzip(ctx, root, path.Join(folder, a.first), out)
-		case "7z":
-			err = un7z(ctx, root, folder, a, pw, out)
-		case "rar":
-			err = unrar(ctx, root, path.Join(folder, a.first), pw, out)
-		}
+		err := unpackInto(ctx, root, folder, a, pw, out)
 		if err == nil {
-			err = moveUp(root, tmp, folder)
+			return out, nil
 		}
 		root.RemoveAll(tmp)
-		if err == nil {
-			return nil
-		}
-		// Verlangte das Archiv ohne Kennwort eines, zeigt sich ein falsches bei RAR4 und 7z oft nur als
-		// kaputte Daten (Huffman, Prüfsumme des Kopfs): dann gilt das als falsches Kennwort.
+		// Verlangte ein RAR ohne Kennwort eines, zeigt sich ein falsches oft nur als kaputte Daten
+		// (Huffman, Prüfsumme des Kopfs): dann gilt das als falsches Kennwort. 7z sagt es selbst.
 		if pw == "" && errors.Is(err, errWrongPassword) {
 			encrypted = true
 		}
-		if encrypted && errors.Is(err, errNotArchive) {
+		if encrypted && a.kind == "rar" && errors.Is(err, errNotArchive) {
 			err = errWrongPassword
 		}
 		last = err
 		// Andere Fehler als ein falsches oder fehlendes Kennwort ändern sich mit dem nächsten nicht.
 		if !errors.Is(err, errWrongPassword) {
-			return err
+			return nil, err
 		}
 	}
-	return last
+	return nil, last
+}
+
+// unpackInto entpackt ein Archiv mit einem Kennwort. Geraten die Bibliotheken an kaputten Daten in
+// Panik, ist das Archiv beschädigt und nicht das Plugin am Ende.
+func unpackInto(ctx context.Context, root *os.Root, folder string, a archive, pw string, out *sink) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = errNotArchive
+		}
+	}()
+	switch a.kind {
+	case "zip":
+		return unzip(ctx, root, path.Join(folder, a.first), out)
+	case "7z":
+		return un7z(ctx, root, folder, a, pw, out)
+	case "rar":
+		return unrar(ctx, root, path.Join(folder, a.first), pw, out)
+	}
+	return errNotArchive
 }
 
 // sink schreibt entpackte Einträge in den Zwischenordner, mit Prüfung der Pfade und der Größe.
@@ -187,6 +215,8 @@ type sink struct {
 	dir     string
 	limit   int64
 	written int64
+	// unverified: ein Eintrag hatte keine Prüfsumme. Dann bleibt das Archiv liegen.
+	unverified bool
 }
 
 // clean prüft den Namen eines Eintrags: relativ, ohne "..", ohne Laufwerk, ohne internen Namen.
@@ -257,28 +287,42 @@ func (s *sink) file(ctx context.Context, name string, r io.Reader) error {
 	return f.Close()
 }
 
-// moveUp legt die entpackten Einträge aus dem Zwischenordner in den Ordner des Pakets; belegte
-// Namen bekommen "Name (2)".
-func moveUp(root *os.Root, tmp, folder string) error {
-	entries, err := fs.ReadDir(root.FS(), tmp)
-	if err != nil {
-		return err
-	}
-	for _, en := range entries {
-		name := en.Name()
-		dst := name
-		for i := 2; ; i++ {
-			if _, err := root.Lstat(path.Join(folder, dst)); errors.Is(err, fs.ErrNotExist) {
-				break
-			}
-			ext := path.Ext(name)
-			if en.IsDir() {
-				ext = ""
-			}
-			dst = fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(name, ext), i, ext)
+// moveUp legt die entpackten Einträge aus den Zwischenordnern in den Ordner des Pakets; belegte
+// Namen bekommen "Name (2)". Geht es bei einem nicht, kommen alle zurück.
+func moveUp(root *os.Root, done []*sink, folder string) (err error) {
+	type move struct{ from, to string }
+	var moved []move
+	defer func() {
+		if err == nil {
+			return
 		}
-		if err := root.Rename(path.Join(tmp, name), path.Join(folder, dst)); err != nil {
+		for _, m := range moved {
+			root.Rename(m.to, m.from)
+		}
+	}()
+	for _, out := range done {
+		entries, err := fs.ReadDir(root.FS(), out.dir)
+		if err != nil {
 			return err
+		}
+		for _, en := range entries {
+			name := en.Name()
+			dst := name
+			for i := 2; ; i++ {
+				if _, err := root.Lstat(path.Join(folder, dst)); errors.Is(err, fs.ErrNotExist) {
+					break
+				}
+				ext := path.Ext(name)
+				if en.IsDir() {
+					ext = ""
+				}
+				dst = fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(name, ext), i, ext)
+			}
+			m := move{path.Join(out.dir, name), path.Join(folder, dst)}
+			if err := root.Rename(m.from, m.to); err != nil {
+				return err
+			}
+			moved = append(moved, m)
 		}
 	}
 	return nil
@@ -388,11 +432,11 @@ func un7z(ctx context.Context, root *os.Root, folder string, a archive, pw strin
 		total += st.Size()
 		v.ends = append(v.ends, total)
 	}
-	zr, err := sevenzip.NewReaderWithPassword(v, total, pw)
+	zr, err := sevenguard.NewReader(v, total, pw, sevenLimits)
 	if err != nil {
-		return sevenError(err, pw)
+		return sevenError(err, false)
 	}
-	for _, e := range zr.File {
+	for i, e := range zr.Files {
 		mode := e.Mode()
 		switch {
 		case mode.IsDir():
@@ -400,44 +444,77 @@ func un7z(ctx context.Context, root *os.Root, folder string, a archive, pw strin
 				return err
 			}
 		case mode.IsRegular():
-			rc, err := e.Open()
-			if err != nil {
-				return sevenError(err, pw)
-			}
-			err = out.file(ctx, e.Name, rc)
-			rc.Close()
-			if err != nil {
-				return sevenError(err, pw)
+			if err := un7zFile(ctx, zr, i, pw, out); err != nil {
+				return err
 			}
 		}
 	}
 	return nil
 }
 
-// sevenError macht aus Lesefehlern eines verschlüsselten 7z ein falsches Kennwort.
-func sevenError(err error, pw string) error {
-	var re *sevenzip.ReadError
-	if errors.As(err, &re) && re.Encrypted {
+// sevenLimits: der Speicher reicht für die größten üblichen Wörterbücher (7-Zip nimmt bei der höchsten
+// Stufe 256 MB), der Kopf für 200 000 Dateien mit langen Namen.
+var sevenLimits = sevenguard.Limits{Header: 64 << 20, Entries: 200_000, Memory: 1536 << 20}
+
+// un7zFile entpackt einen Eintrag und prüft Größe und Prüfsumme; die Bibliothek tut das nicht. Bei
+// verschlüsselten Einträgen heißt eine falsche Prüfsumme falsches Kennwort: ungepackte Daten
+// entschlüsselt jedes Kennwort klaglos zu irgendetwas.
+func un7zFile(ctx context.Context, zr *sevenguard.Reader, i int, pw string, out *sink) error {
+	e := zr.Files[i]
+	if e.Encrypted && pw == "" {
 		return errWrongPassword
 	}
-	if strings.Contains(err.Error(), "password") || strings.Contains(err.Error(), "checksum") && pw != "" {
-		return errWrongPassword
+	if e.Encrypted && !e.HasCRC {
+		return errNotArchive // ob das Kennwort stimmt, ist nicht zu sagen; üblich ist das nicht
 	}
+	rc, err := zr.Open(i)
+	if err != nil {
+		return sevenError(err, e.Encrypted)
+	}
+	defer rc.Close()
+	sum := &checksum{r: rc}
+	if err := out.file(ctx, e.Name, sum); err != nil {
+		return sevenError(err, e.Encrypted)
+	}
+	if sum.size != e.UncompressedSize || e.HasCRC && sum.crc != e.CRC32 {
+		return sevenError(sevenguard.ErrFormat, e.Encrypted)
+	}
+	if !e.HasCRC && e.UncompressedSize > 0 {
+		out.unverified = true
+	}
+	return nil
+}
+
+// checksum rechnet beim Lesen mit.
+type checksum struct {
+	r    io.Reader
+	crc  uint32
+	size uint64
+}
+
+func (c *checksum) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.crc = crc32.Update(c.crc, crc32.IEEETable, p[:n])
+	c.size += uint64(n)
+	return n, err
+}
+
+// sevenError ordnet die Fehler beim Lesen eines 7z ein: Abbruch, Fehler des Datenträgers und eigene
+// bleiben, alles andere sind kaputte Daten und bei verschlüsselten ein falsches Kennwort.
+func sevenError(err error, encrypted bool) error {
 	var ce *codeError
-	if errors.As(err, &ce) || errors.Is(err, context.Canceled) {
+	var pe *fs.PathError
+	switch {
+	case errors.As(err, &ce), errors.As(err, &pe), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return err
+	case errors.Is(err, sevenguard.ErrPassword):
+		return errWrongPassword
+	case errors.Is(err, sevenguard.ErrLimit):
+		return errTooLarge
+	case encrypted:
+		return errWrongPassword
 	}
-	if _, ok := err.(*fs.PathError); ok {
-		return err
-	}
-	if strings.HasPrefix(err.Error(), "sevenzip:") {
-		if pw == "" {
-			// Ohne Kennwort ist ein verschlüsselter Kopf nicht lesbar; das nächste Kennwort probieren.
-			return errWrongPassword
-		}
-		return errNotArchive
-	}
-	return err
+	return errNotArchive
 }
 
 func unrar(ctx context.Context, root *os.Root, name, pw string, out *sink) error {

@@ -5,6 +5,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go ./
+COPY sevenguard sevenguard
 COPY ui ui
 ARG VERSION=0.1.0
 ARG TARGETOS=linux
