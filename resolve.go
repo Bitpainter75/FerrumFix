@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"mime"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"strings"
 	"syscall"
@@ -40,6 +42,12 @@ func errorCode(err error) string {
 	if errors.Is(err, errBlockedAddress) {
 		return "blocked_address"
 	}
+	if isDiskError(err) {
+		if diskDenied(err) {
+			return "disk_denied"
+		}
+		return "disk_error"
+	}
 	var ne net.Error
 	if errors.As(err, &ne) && ne.Timeout() {
 		return "timeout"
@@ -53,7 +61,19 @@ func retryable(err error) bool {
 	if errors.As(err, &ce) {
 		return ce.Retry
 	}
-	return !errors.Is(err, syscall.ENOSPC) && !errors.Is(err, errBlockedAddress)
+	return !errors.Is(err, syscall.ENOSPC) && !errors.Is(err, errBlockedAddress) && !(isDiskError(err) && diskDenied(err))
+}
+
+// isDiskError: ein Fehler beim Zugriff auf Dateien, nicht aus dem Netz.
+func isDiskError(err error) bool {
+	var pe *fs.PathError
+	var le *os.LinkError
+	return errors.As(err, &pe) || errors.As(err, &le)
+}
+
+// diskDenied: fehlende Rechte oder nur lesbar eingehängt; ein neuer Versuch hilft da nicht.
+func diskDenied(err error) bool {
+	return errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS)
 }
 
 // resolved ist ein aufgelöster Link: die Adresse der Datei selbst.
@@ -62,7 +82,13 @@ type resolved struct {
 	Name string
 	Size int64
 	Via  string
+	// ListErr: der Link wird direkt geladen, aber ein Dienst konnte seine Liste der Hoster nicht
+	// nennen und wäre vielleicht zuständig gewesen.
+	ListErr error
 }
+
+// retryableListErr: die Liste eines Dienstes fehlt nur vorübergehend.
+func retryableListErr(r resolved) bool { return r.ListErr != nil && retryable(r.ListErr) }
 
 var errBlockedAddress = errors.New("blocked_address")
 
@@ -198,7 +224,7 @@ func (r *resolver) resolve(ctx context.Context, link, password string) (resolved
 		return resolved{}, err
 	}
 	host := hostOf(link)
-	var first error
+	var first, noList error
 	if r.h != nil {
 		var saved []string
 		if r.order != nil {
@@ -207,6 +233,13 @@ func (r *resolver) resolve(ctx context.Context, link, password string) (resolved
 		for _, id := range r.h.order(saved) {
 			h := r.h.byID[id]
 			ok, c, err := h.supports(ctx, host)
+			var le listError
+			if errors.As(err, &le) {
+				if noList == nil || !retryable(noList) {
+					noList = le.error
+				}
+				continue
+			}
 			if err != nil {
 				if first == nil {
 					first = err
@@ -240,9 +273,12 @@ func (r *resolver) resolve(ctx context.Context, link, password string) (resolved
 		return resolved{}, first
 	}
 	if isProtector(host) {
+		if noList != nil && retryable(noList) {
+			return resolved{}, noList
+		}
 		return resolved{}, failCode("protected_link")
 	}
-	return resolved{URL: link, Name: nameFromURL(link), Via: "direct"}, nil
+	return resolved{URL: link, Name: nameFromURL(link), Via: "direct", ListErr: noList}, nil
 }
 
 // protectors sind Linkschutz-Dienste: Sie verstecken die Links zu Hostern hinter einer eigenen Seite,

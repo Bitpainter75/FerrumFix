@@ -118,8 +118,13 @@ type hoster struct {
 	domainsOf string // für welchen Zugang die Liste gilt
 }
 
+// listError: der Dienst konnte seine Liste der Rechner nicht nennen, und es gibt keine ältere.
+type listError struct{ error }
+
+func (e listError) Unwrap() error { return e.error }
+
 // supports sagt, ob der Dienst den Rechner kennt. Ohne Zugang immer nein. Die Liste wird einmal am Tag
-// geholt; scheitert das, gilt die alte Liste weiter.
+// geholt; scheitert das, gilt die alte Liste weiter, ohne eine alte kommt listError.
 func (h *hoster) supports(ctx context.Context, host string) (bool, credential, error) {
 	c, err := h.cred(ctx)
 	if err != nil || c.empty() || host == "" {
@@ -130,7 +135,8 @@ func (h *hoster) supports(ctx context.Context, host string) (bool, credential, e
 	fresh := h.domainSet != nil && h.domainsOf == key && h.now().Sub(h.domainsAt) < 24*time.Hour
 	h.mu.Unlock()
 	if !fresh {
-		if list, err := h.svc.domains(ctx, c); err == nil {
+		list, err := h.svc.domains(ctx, c)
+		if err == nil {
 			m := make(map[string]bool, len(list))
 			for _, d := range list {
 				if d = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(d)), "www."); d != "" {
@@ -140,6 +146,13 @@ func (h *hoster) supports(ctx context.Context, host string) (bool, credential, e
 			h.mu.Lock()
 			h.domainSet, h.domainsAt, h.domainsOf = m, h.now(), key
 			h.mu.Unlock()
+		} else {
+			h.mu.Lock()
+			none := h.domainSet == nil
+			h.mu.Unlock()
+			if none {
+				return false, c, listError{err}
+			}
 		}
 	}
 	h.mu.Lock()

@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -164,5 +168,86 @@ func TestSaveService(t *testing.T) {
 	}
 	if rec := env.call("DELETE", "/api/services/fake", nil); rec.Code != http.StatusNoContent || !stored.empty() {
 		t.Fatalf("delete: %d, stored %+v", rec.Code, stored)
+	}
+}
+
+// waitNamed wartet, bis der Link name den Zustand hat.
+func (env *testEnv) waitNamed(name, state string) Link {
+	env.t.Helper()
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		pk, _ := env.q.view()
+		for _, p := range pk {
+			for _, l := range p.Links {
+				if l.Name == name && l.State == state {
+					return *l
+				}
+			}
+		}
+	}
+	pk, _ := env.q.view()
+	env.t.Fatalf("%s never %s: %+v", name, state, pk)
+	return Link{}
+}
+
+// listless ist ein Dienst, dessen Liste der Hoster anfangs nicht zu holen ist.
+type listless struct {
+	fakeService
+	err  error
+	fail atomic.Int32
+}
+
+func (l *listless) domains(ctx context.Context, c credential) ([]string, error) {
+	if l.fail.Add(-1) >= 0 {
+		return nil, l.err
+	}
+	return l.hosts, nil
+}
+
+// Fehlt die Liste eines Dienstes, wartet eine Webseite auf den nächsten Versuch; direkte Dateien laden
+// trotzdem.
+func TestServiceListMissing(t *testing.T) {
+	body := randomBytes(10 << 10)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/seite" {
+			w.Header().Set("Content-Type", "text/html")
+		}
+		w.Write(body)
+	}))
+	defer srv.Close()
+	host := hostOf(srv.URL)
+	svc := &listless{fakeService: fakeService{sid: "a", hosts: []string{host}, url: srv.URL + "/x.bin"}, err: svcError("a", svcConnect)}
+	svc.fail.Store(1)
+	env := newTestEnv(t, newHosters(memHoster(svc, credential{Token: "t"})))
+	env.add(srv.URL+"/seite", nil)
+	env.waitNote("package_done:Paket")
+
+	svc = &listless{fakeService: fakeService{sid: "a", hosts: []string{host}}, err: svcError("a", svcConnect)}
+	svc.fail.Store(1000)
+	env = newTestEnv(t, newHosters(memHoster(svc, credential{Token: "t"})))
+	env.add(srv.URL+"/datei.bin", nil)
+	env.waitNote("package_done:Paket")
+	env.add(srv.URL+"/seite", map[string]any{"name": "Seite"})
+	env.waitNote("package_failed:Seite")
+	if l := env.waitNamed("seite", stFailed); l.Error != "a_connect" {
+		t.Fatalf("error %s", l.Error)
+	}
+}
+
+// Fehler des Dateisystems sind keine Netzfehler; fehlende Rechte werden nicht wiederholt.
+func TestDiskErrors(t *testing.T) {
+	for _, c := range []struct {
+		err   error
+		code  string
+		retry bool
+	}{
+		{&fs.PathError{Op: "openat", Path: "x", Err: syscall.EACCES}, "disk_denied", false},
+		{&os.LinkError{Op: "renameat", Err: syscall.EROFS}, "disk_denied", false},
+		{&fs.PathError{Op: "write", Path: "x", Err: syscall.EIO}, "disk_error", true},
+		{&fs.PathError{Op: "write", Path: "x", Err: syscall.ENOSPC}, "disk_full", false},
+		{errors.New("sonst"), "connect", true},
+	} {
+		if errorCode(c.err) != c.code || retryable(c.err) != c.retry {
+			t.Errorf("%v: %s %v", c.err, errorCode(c.err), retryable(c.err))
+		}
 	}
 }

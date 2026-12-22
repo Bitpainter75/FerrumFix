@@ -510,7 +510,7 @@ func (e *engine) download(ctx context.Context, t *task, p Package, l Link) error
 	case res.StatusCode == http.StatusOK:
 		offset = 0
 		size = res.ContentLength
-	case res.StatusCode == http.StatusForbidden && r.Via == "direct" && isWebPage(res) && e.videoReady(ctx):
+	case res.StatusCode == http.StatusForbidden && r.Via == "direct" && isWebPage(res) && !retryableListErr(r) && e.videoReady(ctx):
 		// Manche Videoportale weisen einfache Abrufe mit einer Seite ab; yt-dlp kommt dort durch.
 		res.Body.Close()
 		return e.downloadVideo(ctx, t, p, l)
@@ -524,9 +524,16 @@ func (e *engine) download(ctx context.Context, t *task, p Package, l Link) error
 		if isProtector(hostOf(res.Request.URL.String())) || isProtector(hostOf(l.URL)) {
 			return failCode("protected_link")
 		}
+		// Kennt ein Dienst den Hoster vielleicht doch, erst seine Liste abwarten.
+		if retryableListErr(r) {
+			return r.ListErr
+		}
 		if r.Via == "direct" && e.videoReady(ctx) {
 			res.Body.Close()
 			return e.downloadVideo(ctx, t, p, l)
+		}
+		if r.ListErr != nil {
+			return r.ListErr
 		}
 		return failCode("web_page")
 	}
