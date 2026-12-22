@@ -1,20 +1,20 @@
 FerrumFix uses the following third-party components. Each is listed with its version and license;
 the full license texts follow below.
 
-- github.com/andybalholm/brotli v1.2.2
+- github.com/andybalholm/brotli v1.3.0
 - github.com/Bitpainter75/FerrumTix v0.0.0-20261214234416-a2943d8ba89e
 - github.com/bodgit/plumbing v1.3.0
 - github.com/bodgit/sevenzip v1.6.5
 - github.com/bodgit/windows v1.0.1
 - github.com/hashicorp/golang-lru/v2 v2.0.7
-- github.com/klauspost/compress v1.19.0
+- github.com/klauspost/compress v1.21.0
 - github.com/nwaples/rardecode/v2 v2.4.6
-- github.com/pierrec/lz4/v4 v4.1.27
+- github.com/pierrec/lz4/v4 v4.2.0
 - github.com/spf13/afero v1.15.0
 - github.com/stangelandcl/ppmd v0.1.1
-- github.com/ulikunitz/xz v0.5.15
-- go4.org v0.0.0-20260112195520-a5071408f32f
-- golang.org/x/text v0.40.0
+- github.com/ulikunitz/xz v0.5.18
+- go4.org v0.0.0-20261028031214-ed6929a230fe
+- golang.org/x/text v0.45.0
 - golang.org/x/time v0.16.0
 
 Programs in the container image (unchanged Alpine packages, run as separate programs, not linked):
@@ -26,7 +26,7 @@ Not included: yt-dlp (Unlicense) and Deno (MIT) are never shipped or downloaded 
 administrator may put them into the data folder of the plugin.
 
 ================================================================================
-github.com/andybalholm/brotli v1.2.2
+github.com/andybalholm/brotli v1.3.0
 ================================================================================
 Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors.
 
@@ -518,7 +518,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
       the Mozilla Public License, v. 2.0.
 
 ================================================================================
-github.com/klauspost/compress v1.19.0
+github.com/klauspost/compress v1.21.0
 ================================================================================
 Copyright (c) 2012 The Go Authors. All rights reserved.
 Copyright (c) 2019 Klaus Post. All rights reserved.
@@ -853,7 +853,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-github.com/pierrec/lz4/v4 v4.1.27
+github.com/pierrec/lz4/v4 v4.2.0
 ================================================================================
 Copyright (c) 2015, Pierre Curto
 All rights reserved.
@@ -1088,7 +1088,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ================================================================================
-github.com/ulikunitz/xz v0.5.15
+github.com/ulikunitz/xz v0.5.18
 ================================================================================
 Copyright (c) 2014-2022  Ulrich Kunitz
 All rights reserved.
@@ -1118,7 +1118,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-go4.org v0.0.0-20260112195520-a5071408f32f
+go4.org v0.0.0-20261028031214-ed6929a230fe
 ================================================================================
                                  Apache License
                            Version 2.0, January 2004
@@ -1324,7 +1324,7 @@ go4.org v0.0.0-20260112195520-a5071408f32f
 
 
 ================================================================================
-golang.org/x/text v0.40.0
+golang.org/x/text v0.45.0
 ================================================================================
 Copyright 2009 The Go Authors.
 
