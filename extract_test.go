@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -207,6 +208,21 @@ func TestFindArchives(t *testing.T) {
 	for _, a := range got {
 		if want[a.first] != len(a.volumes) {
 			t.Fatalf("%+v", a)
+		}
+	}
+}
+
+// Ein beschädigtes RAR ohne Kennwort ist beschädigt und wird nicht für jedes Kennwort neu entpackt.
+func TestExtractDamagedRar(t *testing.T) {
+	b, _ := os.ReadFile("testdata/plain.rar")
+	for off := len(b) / 4; off < len(b)*3/4; off += len(b) / 40 {
+		root, dir, p := pkgWith(t)
+		bad := bytes.Clone(b)
+		bad[off] ^= 0x55
+		put(dir, p, "x.rar", bad)
+		err := extractPackage(context.Background(), root, p, []string{"eins"}, true)
+		if errorCode(err) != "extract_corrupt" || errors.Is(err, errWrongPassword) {
+			t.Fatalf("offset %d: %v", off, err)
 		}
 	}
 }

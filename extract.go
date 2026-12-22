@@ -131,6 +131,9 @@ func extractPackage(ctx context.Context, root *os.Root, p *Package, passwords []
 		}
 		done = append(done, out)
 	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err := moveUp(root, done, folder); err != nil {
 		return err
 	}
@@ -174,7 +177,7 @@ func extractArchive(ctx context.Context, root *os.Root, folder string, a archive
 		}
 		root.RemoveAll(tmp)
 		// Verlangte ein RAR ohne Kennwort eines, zeigt sich ein falsches oft nur als kaputte Daten
-		// (Huffman, Prüfsumme des Kopfs): dann gilt das als falsches Kennwort. 7z sagt es selbst.
+		// (Huffman, Prüfsummen): dann gilt das als falsches Kennwort, sonst ist das Archiv beschädigt. 7z sagt es selbst.
 		if pw == "" && errors.Is(err, errWrongPassword) {
 			encrypted = true
 		}
@@ -553,14 +556,12 @@ func unrar(ctx context.Context, root *os.Root, name, pw string, out *sink) error
 	}
 }
 
-// rarError ordnet die Fehler von rardecode ein. Ein falsches Kennwort zeigt sich bei RAR4 erst an
-// der Prüfsumme der Daten.
+// rarError ordnet die Fehler von rardecode ein. Kaputte Daten können auch ein falsches Kennwort
+// heißen, das entscheidet extractArchive.
 func rarError(err error) error {
 	switch {
 	case errors.Is(err, rardecode.ErrArchiveEncrypted), errors.Is(err, rardecode.ErrArchivedFileEncrypted),
 		errors.Is(err, rardecode.ErrBadPassword):
-		return errWrongPassword
-	case strings.Contains(err.Error(), "checksum"):
 		return errWrongPassword
 	case errors.Is(err, rardecode.ErrMultiVolume), strings.Contains(err.Error(), "no such file"):
 		return failCode("extract_missing_part")
