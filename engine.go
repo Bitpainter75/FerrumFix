@@ -55,8 +55,17 @@ type task struct {
 	cancel context.CancelFunc
 	done   atomic.Int64 // geladene Byte insgesamt
 	speed  atomic.Int64
-	// stop sagt, warum abgebrochen wurde: pause oder remove.
+	// stop sagt, warum abgebrochen wurde: pause, remove oder hold (die ganze Warteschlange oder das
+	// Plugin hält an, der Link wartet danach wieder).
 	stop atomic.Value
+}
+
+// halt bricht den Download ab. hold gilt nur, wenn ihn nicht schon jemand einzeln angehalten hat.
+func (t *task) halt(why string) {
+	if !t.stop.CompareAndSwap(nil, why) && why != "hold" {
+		t.stop.Store(why)
+	}
+	t.cancel()
 }
 
 const chunk = 64 << 10
@@ -101,8 +110,7 @@ func (e *engine) run(ctx context.Context) {
 			e.mu.Lock()
 			e.shutdown = true
 			for _, t := range e.running {
-				t.stop.Store("pause")
-				t.cancel()
+				t.halt("hold")
 			}
 			e.mu.Unlock()
 			e.wg.Wait()
@@ -198,6 +206,9 @@ func (e *engine) start(ctx context.Context, p *Package, l *Link) {
 		began := time.Now()
 		err := e.download(tctx, t, pkg, link)
 		cancel()
+		if ctx.Err() != nil {
+			t.halt("hold") // das Plugin endet: kein gescheiterter Versuch
+		}
 		e.finish(t, link.ID, err)
 		if stop, _ := t.stop.Load().(string); stop == "" && ctx.Err() == nil {
 			via := "direct"
@@ -226,9 +237,6 @@ func (e *engine) finish(t *task, id string, err error) {
 		e.wake()
 	}()
 	stop, _ := t.stop.Load().(string)
-	e.mu.Lock()
-	shutdown := e.shutdown
-	e.mu.Unlock()
 	if err != nil && stop == "" && retryable(err) {
 		// Pause vor dem nächsten Versuch vorher setzen, damit schedule ihn nicht gleich wieder startet.
 		// Sperren nie verschachtelt in der Reihenfolge q.mu, e.mu (schedule nimmt erst e.mu).
@@ -255,9 +263,8 @@ func (e *engine) finish(t *task, id string, err error) {
 			l.Error = ""
 		case stop == "pause":
 			l.State = stPaused
-			if shutdown {
-				l.State = stQueued // nach dem Neustart weiter
-			}
+		case stop == "hold":
+			l.State = stQueued
 		case stop == "remove":
 		case errorCode(err) == "protected_link":
 			l.State, l.Error = stSolve, "protected_link"
@@ -379,8 +386,7 @@ func (e *engine) stopLinks(ids []string, why string) {
 	defer e.mu.Unlock()
 	for _, id := range ids {
 		if t := e.running[id]; t != nil {
-			t.stop.Store(why)
-			t.cancel()
+			t.halt(why)
 		}
 		delete(e.retryAt, id)
 	}

@@ -535,18 +535,10 @@ func (a *api) saveSettings(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		a.q.mu.Unlock()
-		a.eng.stopLinks(ids, "pause")
+		// Was gerade lädt, wartet danach und läuft beim Fortsetzen von selbst weiter. Einzeln
+		// angehaltene Links bleiben angehalten.
+		a.eng.stopLinks(ids, "hold")
 		a.eng.wait(ids, 5*time.Second)
-		// Angehaltene Downloads laufen beim Fortsetzen der Warteschlange von selbst weiter.
-		a.q.change(func() {
-			for _, p := range a.q.packages {
-				for _, l := range p.Links {
-					if l.State == stPaused {
-						l.State = stQueued
-					}
-				}
-			}
-		})
 	}
 	a.eng.wake()
 	w.WriteHeader(http.StatusNoContent)
