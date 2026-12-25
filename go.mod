@@ -3,7 +3,7 @@ module github.com/Bitpainter75/FerrumFix
 go 1.27
 
 require (
-	github.com/Bitpainter75/FerrumTix v0.0.0-20261222125334-cd06d08724c4
+	github.com/Bitpainter75/FerrumTix v0.0.0-20261222153555-3237013c5e28
 	github.com/bodgit/sevenzip v1.6.5
 	github.com/nwaples/rardecode/v2 v2.4.6
 	golang.org/x/time v0.16.0
